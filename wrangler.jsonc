@@ -1,0 +1,14 @@
+{
+  "name": "atlas-cargo-app",
+  "compatibility_date": "2026-12-14",
+  "workers_dev": true,
+  "assets": {
+    "directory": "./web"
+  },
+  "routes": [
+    {
+      "pattern": "app.atlascargo.vip",
+      "custom_domain": true
+    }
+  ]
+}
