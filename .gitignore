@@ -10,3 +10,5 @@ node_modules/
 android/local.properties
 android/.gradle/
 android/app/build/
+
+.wrangler/
