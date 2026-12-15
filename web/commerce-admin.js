@@ -1,6 +1,6 @@
 'use strict';
 window.loadCommerce=async()=>{let data=await api('commerce');let p=data.policy,f=$('#purchase-policy');f.elements.enabled.checked=!!p.enabled;f.elements.order.value=p.order_cap_cents/100;f.elements.daily.value=p.daily_cap_cents/100;$('#source-budget').textContent=`$${(data.budget_cents/100).toFixed(2)} / $4.00 reserved this UTC month by Atlas. ${data.token_configured?'Server token configured.':'Enter your Apify token to start or resume a job.'}`;$('#auto-source').elements.key.required=!data.token_configured;await smartHistory();$('#purchase-log').innerHTML=data.intents.map(x=>`<article>${esc(x.order_id)} · ${usd(x.simulated_cents)} · ${esc(x.created_at)} · Simulation only</article>`).join('')||'<p>No purchase simulations recorded.</p>';};
-window.clearCommerce=()=>{$('#auto-source').reset();$('#purchase-policy').reset();$('#auto-status').textContent='';$('#auto-results').replaceChildren();$('#purchase-log').replaceChildren();$('#source-budget').textContent='';$('#smart-history').textContent='';};
+window.clearCommerce=()=>{$('#auto-source').reset();$('#purchase-policy').reset();$('#auto-status').textContent='';$('#auto-results').replaceChildren();$('#purchase-log').replaceChildren();$('#source-budget').textContent='';$('#smart-history').textContent='';resetProbe();};
 let smartBusy=false;
 const activeStates=['starting','running','ready','busy','start_unknown'];
 async function smartHistory(){let jobs=await api('smart/jobs');$('#smart-history').textContent=jobs.length?jobs.slice(0,3).map(x=>`${x.kind}: ${x.state} · ${x.cursor}/${x.total} · ${x.run_id||'no run ID'}`).join(' | '):'No saved sourcing jobs.';return jobs}
@@ -12,3 +12,19 @@ $('#smart-resume').onclick=()=>smartAction(async f=>{let r=(await smartHistory()
 $('#smart-resolve').onclick=()=>smartAction(async f=>{let r=(await smartHistory()).find(x=>['starting','start_unknown'].includes(x.state));if(!r)throw Error('No uncertain start');if(!confirm('Have you checked Apify Runs for the matching actor and start time? Do not resolve without checking.'))return;let id=prompt('Enter matching Apify run ID, or leave blank ONLY if no matching run exists. Cancel to stop.');if(id===null)return;let x=await api('smart/resolve',{id:r.id,run_id:id.trim(),key:f.elements.key.value,checked:true});await smartPoll(x,f.elements.key.value)});
 $('#purchase-policy').onsubmit=async e=>{e.preventDefault();let d=new FormData(e.target);await act(()=>api('commerce/policy',{enabled:d.get('enabled')==='on',order_cap_cents:cents(d.get('order')),daily_cap_cents:cents(d.get('daily'))}))};
 window.simulatePurchase=async(e,i)=>{e.preventDefault();let r=rows[i],d=new FormData(e.target);await act(async()=>{await api('commerce/simulate',{id:r.id,version:r.version,supplier_cents:cents(d.get('supplier')),rechecked:d.get('rechecked')==='on'});$('#purchase-result').textContent='Simulation recorded; no Amazon order or charge was made.'})};
+
+function resetProbe(){const out=$('#probe-status');out.dataset.state='';out.textContent='Tests the connection only. No scraper run or product charges.'}
+$('#auto-source').elements.key.addEventListener('input',resetProbe);
+$('#smart-probe').onclick=async()=>{
+  if(smartBusy||!secret)return;
+  const f=$('#auto-source'),out=$('#probe-status'),key=f.elements.key.value,startedSecret=secret;
+  const buttons=[...new Set([...f.querySelectorAll('button'),$('#smart-resume'),$('#smart-resolve')])];
+  smartBusy=true; f.elements.key.readOnly=true; buttons.forEach(x=>x.disabled=true);
+  out.dataset.state='';out.textContent='Testing Apify connection…';
+  try{
+    const r=await api('smart/probe',{key});
+    if(secret===startedSecret){out.dataset.state='ok';out.textContent=r.message||'Apify connection successful. No scraper run started.'}
+  }catch(e){
+    if(secret===startedSecret){out.dataset.state='error';out.textContent=e.message}
+  }finally{f.elements.key.readOnly=false;buttons.forEach(x=>x.disabled=false);smartBusy=false}
+};
