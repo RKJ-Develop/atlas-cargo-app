@@ -4,10 +4,24 @@ window.clearCommerce=()=>{$('#auto-source').reset();$('#purchase-policy').reset(
 let smartBusy=false;
 const activeStates=['starting','running','ready','busy','start_unknown'];
 async function smartHistory(){let jobs=await api('smart/jobs');$('#smart-history').textContent=jobs.length?jobs.slice(0,3).map(x=>`${x.kind}: ${x.state} · ${x.cursor}/${x.total} · ${x.run_id||'no run ID'}`).join(' | '):'No saved sourcing jobs.';return jobs}
-function smartShow(r){$('#auto-status').textContent=`${r.kind}: ${r.state} · ${r.cursor||0}/${r.total||0} processed. ${r.error||''}`;$('#auto-results').innerHTML=(r.results||[]).map(x=>`<article><b>${esc(x.asin||'No ASIN')}</b> · ${esc(x.status)} ${x.images?`· ${x.images} photos · ${x.variants} variants`:''}</article>`).join('')}
-async function smartPoll(r,key){smartShow(r);for(let i=0;i<80&&['running','ready','busy'].includes(r.state)&&secret;i++){await new Promise(done=>setTimeout(done,r.state==='running'?2500:400));if(!secret)break;r=await api('smart/step',{id:r.id,key});smartShow(r)}return r}
+function smartShow(r,prefix=''){$('#auto-status').textContent=prefix+`${r.kind}: ${r.state} · ${r.cursor||0}/${r.total||0} processed. ${r.error||''}`;$('#auto-results').innerHTML=(r.results||[]).map(x=>`<article><b>${esc(x.asin||'No ASIN')}</b> · ${esc(x.status)} ${x.bought_in_past_month?`· ${esc(x.bought_in_past_month.toLocaleString())}+ reported bought in past month`:''} ${x.enrichment?`· ${esc(x.enrichment)}`:''} ${x.images?`· ${x.images} photos · ${x.variants} variants`:''}</article>`).join('')}
+async function smartPoll(r,key,prefix=''){smartShow(r,prefix);for(let i=0;i<350&&['running','ready','busy'].includes(r.state)&&secret;i++){await new Promise(done=>setTimeout(done,r.state==='running'||r.state==='busy'?2500:400));if(!secret)break;r=await api('smart/step',{id:r.id,key});smartShow(r,prefix)}return r}
+async function enrichRanked(discovery,key,base){
+ const selected=discovery.results.filter(x=>['published_request_only','refreshed'].includes(x.status)),unique=[...new Set(selected.map(x=>x.asin))].slice(0,100);
+ const summary=`Discovery: ${selected.filter(x=>x.status==='published_request_only').length} published, ${selected.filter(x=>x.status==='refreshed').length} refreshed. `;
+ let details=new Map(),batches=Math.ceil(unique.length/10),processed=0;
+ for(let i=0;i<batches&&secret;i++){
+  const prefix=summary+`Enrichment batch ${i+1}/${batches}. `;
+  let r=await smartPoll(await api('smart/start',{...base,kind:'enrichment',asins:unique.slice(i*10,(i+1)*10)}),key,prefix);
+  if(!['done','empty'].includes(r.state))return;
+  (r.results||[]).forEach(x=>details.set(x.asin,x));processed++;
+ }
+ if(!secret)return;
+ const result=discovery.results.map(x=>{let d=details.get(x.asin);return d?{...x,enrichment:d.status,images:d.images,variants:d.variants}:x});
+ smartShow({...discovery,results:result},summary+`Enrichment: ${[...details.values()].filter(x=>x.status==='enriched').length} updated, ${processed}/${batches} batches checked. `);
+}
 async function smartAction(fn){if(smartBusy)return;smartBusy=true;let f=$('#auto-source'),buttons=[...f.querySelectorAll('button'),$('#smart-resume'),$('#smart-resolve')];buttons.forEach(x=>x.disabled=true);try{await fn(f);if(secret){await refresh();await smartHistory()}}catch(e){$('#auto-status').textContent=e.message+' — resume saved job if applicable.';if(secret)await smartHistory().catch(()=>{})}finally{f.elements.key.value='';buttons.forEach(x=>x.disabled=false);smartBusy=false}}
-$('#auto-source').onsubmit=async e=>{e.preventDefault();const kind=e.submitter?.value||'discovery';await smartAction(async f=>{let d=new FormData(f),key=d.get('key'),base={key,authorized:d.get('authorized')==='on',free_only:d.get('free')==='on',category:d.get('category')};let term=d.get('term').trim();let r=await smartPoll(await api('smart/start',{...base,kind,...(term?{term}:{})}),key);if(secret&&kind==='discovery'&&r.state==='done'&&d.get('enrich')==='on'){let enriched=await smartPoll(await api('smart/start',{...base,kind:'enrichment'}),key);$('#auto-status').textContent=`Discovery: ${r.results.filter(x=>x.status==='published_request_only').length} published, ${r.results.filter(x=>x.status==='refreshed').length} refreshed. `+$('#auto-status').textContent;} });};
+$('#auto-source').onsubmit=async e=>{e.preventDefault();const kind=e.submitter?.value||'discovery';await smartAction(async f=>{let d=new FormData(f),key=d.get('key'),base={key,authorized:d.get('authorized')==='on',free_only:d.get('free')==='on',category:d.get('category')};let r=await smartPoll(await api('smart/start',{...base,kind}),key);if(secret&&kind==='discovery'&&r.state==='done'&&d.get('enrich')==='on')await enrichRanked(r,key,base); });};
 $('#smart-resume').onclick=()=>smartAction(async f=>{let r=(await smartHistory()).find(x=>activeStates.includes(x.state));if(!r)throw Error('No active job to resume');await smartPoll(r,f.elements.key.value)});
 $('#smart-resolve').onclick=()=>smartAction(async f=>{let r=(await smartHistory()).find(x=>['starting','start_unknown'].includes(x.state));if(!r)throw Error('No uncertain start');if(!confirm('Have you checked Apify Runs for the matching actor and start time? Do not resolve without checking.'))return;let id=prompt('Enter matching Apify run ID, or leave blank ONLY if no matching run exists. Cancel to stop.');if(id===null)return;let x=await api('smart/resolve',{id:r.id,run_id:id.trim(),key:f.elements.key.value,checked:true});await smartPoll(x,f.elements.key.value)});
 $('#purchase-policy').onsubmit=async e=>{e.preventDefault();let d=new FormData(e.target);await act(()=>api('commerce/policy',{enabled:d.get('enabled')==='on',order_cap_cents:cents(d.get('order')),daily_cap_cents:cents(d.get('daily'))}))};
@@ -28,3 +42,4 @@ $('#smart-probe').onclick=async()=>{
     if(secret===startedSecret){out.dataset.state='error';out.textContent=e.message}
   }finally{f.elements.key.readOnly=false;buttons.forEach(x=>x.disabled=false);smartBusy=false}
 };
+

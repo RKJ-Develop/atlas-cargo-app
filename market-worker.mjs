@@ -28,7 +28,13 @@ export default {async fetch(req,env){let u=new URL(req.url),p=u.pathname,m=req.m
  let imageMatch=p.match(/^\/api\/market\/images\/([a-f0-9-]{36})$/);
  if(imageMatch&&m==='GET'){let r=await db.prepare(`SELECT mime,bytes FROM market_images WHERE id=? AND EXISTS(SELECT 1 FROM market_catalog WHERE image=? AND ${visible})`).bind(imageMatch[1],p).first();if(!r)fail(404,'Image not found');return new Response(new Uint8Array(r.bytes),{headers:{'Content-Type':r.mime,'Cache-Control':'public, max-age=300','X-Content-Type-Options':'nosniff'}})}
  let detailMatch=p.match(/^\/api\/market\/details\/([0-9]+)$/);if(detailMatch&&m==='GET')return publicDetails(db,Number(detailMatch[1]));
- if(p==='/api/market/catalog'&&m==='GET'){let {results}=await db.prepare(`SELECT * FROM market_catalog WHERE ${visible} ORDER BY id LIMIT 500`).all();return json(results.map(publicProduct))}
+ if(p==='/api/market/catalog'&&m==='GET'){
+  let {results}=await db.prepare(`SELECT * FROM market_catalog WHERE ${visible} ORDER BY id LIMIT 500`).all();
+  // Put the latest completed ranked collection first; never delete or silently deactivate existing catalog records.
+  let latest=await db.prepare("SELECT records FROM market_catalog_jobs WHERE kind='discovery' AND state='done' ORDER BY created_at DESC LIMIT 1").first();
+  if(latest){let order=new Map(JSON.parse(latest.records).filter(x=>Number.isSafeInteger(x.bought_in_past_month)&&x.bought_in_past_month>0).map((x,i)=>[x.asin,i]));results.sort((a,b)=>(order.get(a.asin)??1000)-(order.get(b.asin)??1000)||a.id-b.id)}
+  return json(results.map(publicProduct))
+ }
  if(p==='/api/market/orders'&&m==='POST'){
   // Invite-only alpha: public viewing, controlled submissions, no payment processing.
   if(!env.ATLAS_ALPHA_CODE)fail(503,'Alpha requests not enabled');let b=await body(req);if(await hash(str(b.code,200))!==await hash(env.ATLAS_ALPHA_CODE))fail(403,'Invalid alpha access code');
@@ -65,3 +71,4 @@ export default {async fetch(req,env){let u=new URL(req.url),p=u.pathname,m=req.m
  }
  return json({error:'Not found'},404)
  }catch(e){return json({error:e.status?e.message:'Market service unavailable'},e.status||500)}}};
+
