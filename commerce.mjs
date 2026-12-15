@@ -23,7 +23,7 @@ export function candidate(r){
  if(url.protocol!=='https:'||!['m.media-amazon.com','images-na.ssl-images-amazon.com'].includes(url.hostname)||url.username||url.password||url.port||!url.pathname.startsWith('/images/I/')||url.search||url.hash)return null;
  return {asin:r.asin,title,cost,delivery:delivery.slice(0,500),image:url.href};
 }
-async function photo(url){
+export async function photo(url){
  const r=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('Image unavailable');
  const mime=(r.headers.get('content-type')||'').split(';')[0];if(!['image/jpeg','image/png','image/webp'].includes(mime))throw Error('Image format');
  const max=600000;if(Number(r.headers.get('content-length'))>max||!r.body)throw Error('Image too large');
