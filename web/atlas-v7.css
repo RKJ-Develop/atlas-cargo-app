@@ -178,3 +178,34 @@
 .assistant-votes{font-size:12px;display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:10px}
 .assistant-votes .cx-chip{padding:5px 10px;min-height:34px}
 .cx-bubble{min-width:0;overflow-wrap:anywhere}
+
+/* Alpha 0.21: stable initial 360 geometry, and motion only after navigation. */
+.landingcard{transition:none}
+.landingstage.is-moving .landingcard{transition:transform .32s cubic-bezier(.2,.75,.25,1),opacity .32s}
+.landingcard .glasscopy{backdrop-filter:none;-webkit-backdrop-filter:none;background:linear-gradient(120deg,#10112de8,#10112dc9)}
+@supports(height:1svh){.landingstage{height:clamp(370px,60svh,570px)}@media(max-width:700px){.landingstage{height:clamp(275px,51svh,435px)}}@media(max-height:740px) and (max-width:700px){.landingstage{height:clamp(250px,45svh,340px)}}}
+@media(prefers-reduced-motion:reduce){.landingstage.is-moving .landingcard{transition:none}}
+/* Readable, independently scrolling conversation; preserve room for the answer. */
+.assistant-page .branchback{min-height:40px;margin-bottom:4px}
+.assistant-page .cx-title{gap:8px;margin:5px 0 14px}
+.assistant-page .cx-title h1{font-size:clamp(30px,4vw,48px);line-height:1.12;margin:0 0 5px}
+.assistant-page .cx-title .muted{font-size:14px}
+.cx-chat-actions{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.assistant-page .cx-textbutton{font-size:14px;min-height:44px;padding:8px}
+.assistant-page .cx-chat{height:clamp(360px,calc(100vh - 225px),690px);height:clamp(360px,calc(100svh - 225px),690px);gap:10px}
+.assistant-page .cx-chat-log{flex:1 1 0;min-height:0;max-height:none;overflow-y:auto;overflow-x:hidden;overflow-anchor:none;scroll-behavior:auto;gap:12px;padding:5px 2px 14px}
+.assistant-page .cx-message{flex-shrink:0;max-width:100%;min-width:0}
+.assistant-page .cx-message.user{max-width:90%}
+.assistant-page .cx-bubble{font-size:17px;line-height:1.55;padding:11px 14px;max-width:100%}
+.assistant-page .cx-bubble p{margin:0;line-height:inherit;font-size:inherit}
+.assistant-page .cx-topics{flex:0 0 auto;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;max-width:100%;padding:2px 0 8px;border-top:0;border-bottom:1px solid var(--cx-border);scrollbar-width:thin}
+.assistant-page .cx-topics .cx-chip{flex:0 0 auto;white-space:nowrap}
+.assistant-page .cx-chip{min-height:44px;font-size:14px;padding:8px 12px}
+.assistant-page .assistant-votes{font-size:14px}
+.assistant-page .cx-compose{flex:0 0 auto}
+.assistant-page .cx-compose input{font-size:17px;min-height:50px;padding:12px}
+.assistant-page .cx-compose .pill{width:50px;height:50px;min-height:50px}
+.assistant-page .cx-chat>.note{flex:0 0 auto;font-size:12px;line-height:1.4;margin:0}
+.assistant-page .cx-product-link strong{font-size:15px}
+.assistant-page .cx-product-link small{font-size:13px}
+@media(max-width:760px){.assistant-page .cx-chat{padding:10px;gap:8px;height:clamp(350px,calc(100vh - 240px),580px);height:clamp(350px,calc(100svh - 240px),580px)}.assistant-page .cx-title h1{font-size:30px}.assistant-page .cx-title{margin:4px 0 10px}.assistant-page .cx-chat-actions{gap:0}.assistant-page .cx-message{gap:7px}.assistant-page .cx-bubble{padding:10px 11px}.assistant-page .cx-chip{font-size:14px}.assistant-page .cx-avatar{font-size:13px}}
