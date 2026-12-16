@@ -13,7 +13,14 @@ function asinFromURL(s){try{let u=new URL(s);if(u.protocol==='https:'&&['www.ama
 function parsePrice(s){let m=typeof s==='string'&&s.match(/^\$\s*(\d{1,3}(?:,\d{3})*|\d+)\.(\d{2})$/);if(!m)return null;let n=Number(m[1].replaceAll(',',''))*100+Number(m[2]);return Number.isSafeInteger(n)&&n>0&&n<=10000000?n:null}
 export function classify(row,asin,started){
  const at=clean(row?.crawledAt,50),base={asin,state:'unknown',observed_at:now(),title:'',cost_cents:null,delivery:'',availability:'',reason:'missing_or_unmatched'};
- if(!row||row.asin!==asin||row.httpStatus!==200||row.domain!=='amazon.com'||asinFromURL(row.url)!==asin||row.redirectUrl||!fresh(at)||Date.parse(at)<Date.parse(started)-30000)return base;
+ if(!row)return {...base,reason:'missing_record'};
+ // Apify's real ASIN result uses www.amazon.com; allow only the two exact marketplace hosts.
+ if(row.asin!==asin)return {...base,reason:'asin_mismatch'};
+ if(row.httpStatus!==200)return {...base,reason:'unexpected_http_status',http_status:Number.isSafeInteger(row.httpStatus)?row.httpStatus:null};
+ if(!['amazon.com','www.amazon.com'].includes(row.domain))return {...base,reason:'marketplace_mismatch',observed_domain:clean(row.domain,100)};
+ if(asinFromURL(row.url)!==asin||row.redirectUrl)return {...base,reason:'product_url_mismatch'};
+ if(!Number.isFinite(Date.parse(at))||Date.parse(at)<Date.parse(started)-30000||Date.parse(at)>Date.now()+30000)return {...base,reason:'observation_time_unconfirmed'};
+ if(!fresh(at))return {...base,observed_at:at,reason:'observation_expired'};
  if(!/^deliver(?:ing)? to colombia(?:\b|\s|$)/i.test(clean(row.deliveryLocationText)))return {...base,reason:'destination_unconfirmed'};
  let obs={...base,observed_at:at,title:clean(row.title,240),delivery:clean(row.deliveryMessage||row.deliverySummary),availability:clean(row.availabilityMessage)};
  if(/cannot be shipped|can(?:not|'t) (?:be )?(?:deliver|ship)|does not ship|not deliverable/i.test(obs.availability+' '+obs.delivery))return {...obs,state:'blocked',reason:'cannot_ship_to_colombia'};
@@ -89,7 +96,7 @@ export async function pollAuto(env,id){
    if(!Array.isArray(rows))throw Error('bad_dataset');
    let cached=JSON.parse(r.observations),targets=[...new Set(JSON.parse(r.targets).map(x=>x.asin))],out=[];
    for(const asin of targets){
-    let prior=cached.find(x=>x.asin===asin);if(prior&&fresh(prior.observed_at)){out.push(prior);continue}
+    let prior=cached.find(x=>x.asin===asin);if(prior&&['candidate','blocked'].includes(prior.state)&&fresh(prior.observed_at)){out.push(prior);continue}
     let matches=rows.filter(x=>x?.asin===asin),o=classify(matches.length===1?matches[0]:null,asin,r.created_at);out.push(o);
     if(['candidate','blocked'].includes(o.state))await db.prepare('INSERT INTO market_autoverify_cache(asin,observed_at,observation) VALUES(?,?,?) ON CONFLICT(asin) DO UPDATE SET observed_at=excluded.observed_at,observation=excluded.observation WHERE excluded.observed_at>=market_autoverify_cache.observed_at').bind(asin,o.observed_at,JSON.stringify(o)).run();
    }
@@ -105,7 +112,7 @@ export function describe(r,admin=false){
  let all=targets.length>0&&targets.every(t=>valid.some(x=>x.asin===t.asin&&x.state==='candidate'));
  let state=blocked?'blocked':r.state==='done'?(all?'checkout_required':observations.length&&valid.length===0?'stale':'exception'):r.state;
  let estimate=all?targets.reduce((n,t)=>n+price(valid.find(x=>x.asin===t.asin).cost_cents)*t.qty,0):null;
- return {state,reason:blocked?valid.find(x=>x.state==='blocked').reason:r.reason,estimate_cents:estimate,checked_at:r.updated_at,...(admin?{order_id:r.order_id,observations:valid,targets,reserved_cents:r.reserved_cents,run_id:r.run_id}: {})};
+ return {state,reason:blocked?valid.find(x=>x.state==='blocked').reason:r.reason,estimate_cents:estimate,checked_at:r.updated_at,...(admin?{order_id:r.order_id,observations:valid,targets,reserved_cents:r.reserved_cents,run_id:r.run_id,replay_available:r.state==='done'&&identifier(r.run_id)&&observations.some(x=>x.state==='unknown'&&x.reason!=='observation_expired')}: {})};
 }
 export async function autoOrderStatus(env,order,poll=false,admin=false){
  if(order.fulfillment!=='san_andres_hub')return null;
@@ -150,6 +157,18 @@ export async function recoverAuto(env,id){
  let found=await pollAuto(env,id);
  return {outcome:'recovered',message:'Existing run recovered. No new scraper run started.',verification:describe(found,true)};
 }
+// Reprocess only a completed existing run, using its saved dataset; no Actor starts or spend reservations.
+export async function replayAuto(env,id){
+ const db=env.MARKET_DB;
+ if(typeof id!=='string'||!/^AT-[a-f0-9-]{36}$/.test(id))fail(400,'Invalid request ID');
+ let r=await job(db,id),order=await db.prepare('SELECT status FROM market_orders WHERE id=?').bind(id).first();
+ if(!r||order?.status!=='requested'||r.state!=='done'||!identifier(r.run_id)||!JSON.parse(r.observations).some(o=>o.state==='unknown'&&o.reason!=='observation_expired'))fail(409,'No completed unresolved result is available to recheck');
+ let valid=JSON.parse(r.observations).filter(o=>['candidate','blocked'].includes(o.state)&&fresh(o.observed_at));
+ let claimed=await db.prepare("UPDATE market_autoverify_jobs SET state='running',reason=NULL,observations=?,updated_at=?,next_poll_at=NULL WHERE order_id=? AND state='done' AND run_id=? AND EXISTS (SELECT 1 FROM market_orders WHERE id=? AND status='requested')").bind(JSON.stringify(valid),now(),id,r.run_id,id).run();
+ if(claimed.meta.changes!==1)fail(409,'Request changed; refresh');
+ let found=await pollAuto(env,id),v=describe(found,true);
+ return {message:v.state==='running'?'Existing dataset recheck queued. No new run started.':v.state==='stale'?'Existing result has expired; no stock or price claims reused. No new run started.':'Existing dataset rechecked. No new scraper run started.',verification:v};
+}
 export async function autoAdmin(p,m,req,env,body){
  const db=env.MARKET_DB;
  if(p==='/api/admin/autoverify'&&m==='GET'){
@@ -161,6 +180,7 @@ export async function autoAdmin(p,m,req,env,body){
   try{let u=(await provider(env,'users/me')).data;if(!identifier(u?.id))throw Error('unexpected_response');let a=(await provider(env,'actors/'+ACTOR)).data;if(a?.id!==ACTOR)throw Error('unexpected_response');return json({ok:true,message:'Apify token and ASIN Actor authenticated. No scraper run started.'})}catch(e){return json({ok:false,message:'Apify check failed: '+providerReason(e)+'. No scraper run started.'})}
  }
  if(p==='/api/admin/autoverify/recover'&&m==='POST'){let b=await body(req);return json(await recoverAuto(env,b.id))}
+ if(p==='/api/admin/autoverify/replay'&&m==='POST'){let b=await body(req);return json(await replayAuto(env,b.id))}
  if(p==='/api/admin/autoverify/settings'&&m==='POST'){
   let b=await body(req);if(typeof b.enabled!=='boolean'||!Number.isSafeInteger(b.budget_cents)||b.budget_cents<CAP||b.budget_cents>300)fail(400,'Choose a budget from $0.03 to $3.00');
   if(b.enabled&&(!token(env)||b.free_only!==true))fail(400,'Set ATLAS_APIFY_TOKEN and confirm free-only settings');
