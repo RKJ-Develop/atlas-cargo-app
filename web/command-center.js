@@ -62,6 +62,7 @@
   if(area==='containers')window.loadContainerAdmin?.();
   if(area==='logistics')window.loadLogisticsAdmin?.();else window.stopLogisticsCamera?.();
   if(area==='team')window.loadStaffAdmin?.();else window.hideStaffAdmin?.();
+  if(area==='now')window.loadNowAdmin?.();else window.hideNowAdmin?.();
   if(area==='finance')window.loadFinanceAdmin?.();else window.hideFinanceAdmin?.();
   syncPostal();
   if(scroll)window.scrollTo({top:0,behavior:'auto'});
@@ -127,6 +128,7 @@
   if([o,c,s].some(x=>x.status==='rejected'))set('cc-snapshot','Some queues could not be loaded. Unavailable counts show —. Retry refresh.');
  }
  function reset(){
+  window.hideNowAdmin?.();
   generation++;refreshing=false;orders=null;catalog=null;support=null;lastAt=null;
   filterByArea={verification:'prepurchase',fulfillment:'shipping'};searchByArea={verification:'',fulfillment:''};inboxFilter='open';
   Object.assign(views,defaults);for(const [area,key] of Object.entries(defaults))subview(area,key);

@@ -5,7 +5,7 @@
  const alphabet='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:';
  const mul=(a,b)=>{let r=0;while(b){if(b&1)r^=a;b>>=1;a<<=1;if(a&256)a^=0x11d}return r};
  function matrix(value){
-  if(!/^AC-[A-F0-9]{16}$/.test(value))throw Error('Invalid cargo QR code');
+  if(!/^(?:AC|AN)-[A-F0-9]{16}$/.test(value))throw Error('Invalid cargo QR code');
   const bits=[],push=(v,n)=>{for(let i=n-1;i>=0;i--)bits.push((v>>i)&1)};
   push(2,4);push(value.length,9);
   for(let i=0;i<value.length;i+=2){const a=alphabet.indexOf(value[i]);if(i+1<value.length)push(a*45+alphabet.indexOf(value[i+1]),11);else push(a,6)}
