@@ -98,3 +98,25 @@ html[data-theme=dark] .fm-shell:not(.fm-admin){--fm-paper:#16183b;--fm-bg:#1b1d4
 .fm-badge{background:var(--fm-bg);border:1px solid var(--fm-line);padding:3px 9px;font-size:12px;border-radius:30px;display:inline-block;font-weight:750;text-transform:capitalize}
 .fm-empty{padding:24px;text-align:center;border:1px dashed var(--fm-line);border-radius:14px}
 @media(max-width:740px){.fm-layout{grid-template-columns:1fr}.fm-mapviewport{max-height:470px}.fm-stage{padding-top:18px;padding-bottom:32px}.fm-fields{gap:8px}.fm-panel{padding:13px}.fm-metric{padding:8px}}
+
+
+/* CAD cutaway, docked inspector and publication status. Canvas is optional:
+   the original 3D CSS layout remains a fallback if canvas is unavailable. */
+.fm-cad-tools,.fm-cad-stage{display:none}
+.fm-mapscene[data-cad-ready=true][data-fm-mode="3d"] .fm-cad-tools{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid #304660;background:#102036}
+.fm-mapscene[data-cad-ready=true][data-fm-mode="3d"] .fm-cad-stage{display:flex;width:max-content;min-width:100%;justify-content:center;align-items:center;padding:12px 0 20px;background-image:linear-gradient(#6c86a21a 1px,transparent 1px),linear-gradient(90deg,#6c86a21a 1px,transparent 1px);background-size:24px 24px}
+.fm-mapscene[data-cad-ready=true][data-fm-mode="3d"] .fm-stage{display:none}
+.fm-cad-canvas{display:block;max-width:none;height:auto;cursor:crosshair;touch-action:auto}
+.fm-cad-axis{font-size:12px;color:#bfd0e5;font-weight:700;white-space:nowrap}.fm-axis-mark{color:#e6c883;margin-right:5px}
+.fm-cad-controls{display:flex;gap:5px}.fm-cad-controls button{min-height:44px;min-width:44px;padding:5px!important;border:1px solid #4b617c!important;border-radius:8px!important;background:#1e334c!important;color:#f6f8ff!important;font:inherit!important;font-size:21px!important;cursor:pointer}.fm-cad-controls button:focus-visible{outline:2px solid #ffe29c}
+.fm-mapscene[data-fm-mode="top"] .fm-cad-tools,.fm-mapscene[data-fm-mode="top"] .fm-cad-stage{display:none}
+.fm-booking[data-inspected=true]{border:2px solid #bc963f;background:var(--fm-paper)}
+.fm-booking .fm-booking-date{font-size:13px;color:var(--fm-ink);font-weight:650;margin:5px 0!important}
+.fm-inspector{display:grid;gap:10px}.fm-inspector dl{display:grid;grid-template-columns:1fr 1.2fr;gap:9px 12px;margin:0;font-size:13px}.fm-inspector dt{opacity:.76}.fm-inspector dd{margin:0;font-weight:650;overflow-wrap:anywhere}.fm-summary{display:grid;gap:6px;padding:12px;background:var(--fm-bg);border:1px solid var(--fm-line);border-radius:12px}.fm-publish{display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap;border:1px solid #c5b17a;background:#fff8e4;color:#554313;padding:12px;border-radius:12px;margin:12px 0}.fm-publish b{font-size:14px}.fm-publish p{font-size:13px}.fm-reserve-summary{background:var(--fm-bg);padding:13px;border:1px solid var(--fm-line);border-radius:12px;margin:12px 0}.fm-reserve-summary strong{display:block}.fm-slot[data-inspect=true]{outline:3px solid #ffdb80;outline-offset:2px}.fm-admin .fm-layout{grid-template-columns:minmax(0,1.3fr) minmax(280px,.7fr)}
+@media(max-width:740px){.fm-admin .fm-layout{grid-template-columns:1fr}.fm-cad-tools{padding:8px!important}}
+
+.fm-cad-canvas:active{cursor:grabbing}
+#fm-customer-form{scroll-margin-top:96px}
+#fm-customer-form label{font-size:14px}
+.fm-admin #fm-inspector{scroll-margin-top:90px}
+.fm-booking-date{font-variant-numeric:tabular-nums}

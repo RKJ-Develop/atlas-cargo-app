@@ -18,14 +18,16 @@
   const avail=d.slots.filter(x=>x.state==='available').length,taken=d.slots.filter(x=>['taken','mine'].includes(x.state)).length,blocked=d.slots.filter(x=>x.state==='blocked').length;
   const legend=[['selected',e('Seleccionado','Selected',l)],['free',e('Disponible','Available',l)],['plus','Atlas Plus'],['taken',e('Ocupado','Taken',l)],['blocked',e('Bloqueado','Blocked',l)],...(!admin?[['mine',e('Mi espacio','My space',l)]]:[])];
   return `<div class="fm-metrics"><div class="fm-metric"><strong>${avail}</strong><small>${admin?'Free spaces':e('Disponibles para ti','Available to you',l)}</small></div><div class="fm-metric"><strong>${taken}/${d.slots.length-blocked}</strong><small>${e('Ocupados','Occupied',l)}</small></div><div class="fm-metric"><strong>${d.remaining_kg.toLocaleString(l==='es'?'es-CO':'en-US')} kg</strong><small>${e('Carga restante','Payload left',l)}</small></div></div><div class="fm-progress" aria-label="${taken} ${e('ocupados','occupied',l)}"><span style="width:${Math.round(taken/Math.max(1,d.slots.length-blocked)*100)}%"></span></div><div class="fm-legend">${legend.map(([cls,name])=>`<span><i class="${cls}"></i>${name}</span>`).join('')}</div>
-  <div class="fm-mapscene" data-fm-scope="${scope}" data-fm-mode="${views[scope]}" data-fm-shipment="${esc(id)}">
+  <div class="fm-mapscene" data-fm-scope="${scope}" data-fm-mode="${views[scope]}" data-fm-shipment="${esc(id)}" data-fm-lang="${l==='es'?'es':'en'}" data-fm-rows="${Number(s.rows)}" data-fm-cols="${Number(s.cols)}" data-fm-width="${Number(s.width_cm)}" data-fm-length="${Number(s.length_cm)}" data-fm-height="${Number(s.height_cm)}">
     <div class="fm-mapbar"><div class="fm-mapname"><b>${e('Vista del contenedor','Container view',l)}</b><span>${esc((s.container_type||'').toUpperCase())}${s.container_type?' · ':''}${s.rows} × ${s.cols}</span></div><div class="fm-viewtabs" role="group" aria-label="${e('Perspectiva','View perspective',l)}"><button type="button" data-fm-view="3d" aria-pressed="${views[scope]==='3d'}">3D</button><button type="button" data-fm-view="top" aria-pressed="${views[scope]==='top'}">${e('Plano','Top',l)}</button></div></div>
+    <div class="fm-cad-tools"><div class="fm-cad-axis"><span class="fm-axis-mark">✛</span> ${e('Modelo de carga','Load model',l)}</div><div class="fm-cad-controls"><button type="button" data-fm-orbit="-45" aria-label="${e('Girar izquierda','Rotate left',l)}">↶</button><button type="button" data-fm-orbit="45" aria-label="${e('Girar derecha','Rotate right',l)}">↷</button><button type="button" data-fm-zoom="-0.25" aria-label="${e('Alejar','Zoom out',l)}">−</button><button type="button" data-fm-zoom="0.25" aria-label="${e('Acercar','Zoom in',l)}">+</button></div></div>
     <div class="fm-mapviewport" role="region" aria-label="${e('Mapa desplazable del contenedor','Scrollable container map',l)}" tabindex="0">
+      <div class="fm-cad-stage"><canvas class="fm-cad-canvas" aria-label="${e('Modelo interactivo; usa Plano para seleccionar con el teclado','Interactive model; switch to Top for keyboard selection',l)}"></canvas></div>
       <div class="fm-stage" style="--fm-cols:${Number(s.cols)}" data-long="${s.rows>12}">
         <div class="fm-container">
           <div class="fm-end fm-front">${e('Frente','Front',l)}</div>
           <div class="fm-hull"><div class="fm-wall fm-wall-left" aria-hidden="true"></div><div class="fm-wall fm-wall-right" aria-hidden="true"></div><div class="fm-wall fm-wall-front" aria-hidden="true"></div>
-          <div class="fm-grid" style="grid-template-columns:repeat(${Number(s.cols)},minmax(44px,1fr))">${d.slots.map(x=>{const enabled=editable&&(admin?x.state!=='taken':x.state==='available');const code=cell(x.cell,s.cols),tag=x.state==='taken'&&admin&&x.member_no?x.member_no.slice(-4):x.state==='taken'?'×':x.state==='mine'?'✓':x.zone==='plus'?'★':x.zone==='blocked'?'—':'+';
+          <div class="fm-grid" style="grid-template-columns:repeat(${Number(s.cols)},minmax(44px,1fr))">${d.slots.map(x=>{const enabled=admin&&x.state==='taken'||editable&&(admin?x.state!=='taken':x.state==='available');const code=cell(x.cell,s.cols),tag=x.state==='taken'&&admin&&x.member_no?x.member_no.slice(-4):x.state==='taken'?'×':x.state==='mine'?'✓':x.zone==='plus'?'★':x.zone==='blocked'?'—':'+';
           const arrival=updated[x.cell]&&!occupied(updated[x.cell])&&occupied(x.state);
           return `<button type="button" class="fm-slot${arrival?' fm-arrival':''}" data-cell="${x.cell}" data-zone="${esc(x.zone)}" data-state="${esc(x.state)}" aria-pressed="${selected.includes(x.cell)}" aria-label="${esc(code+' · '+label(x.state,l)+(x.zone==='plus'?' · Plus':'')+(admin&&x.member_no?' · '+x.member_no:''))}" ${enabled?'':'disabled'}><span class="fm-cellno">${code}</span><small>${esc(tag)}</small></button>`}).join('')}</div>
           <div class="fm-door" aria-hidden="true"><i></i><i></i></div></div>
@@ -33,7 +35,7 @@
         </div>
       </div>
     </div>
-  </div><p class="fm-muted fm-viewhint">${e('Desliza para recorrer el contenedor. Usa Plano para una selección precisa.','Scroll to explore the container. Switch to Top for precise selection.',l)}</p><p class="fm-muted">${e('Cada espacio:','Each space: ',l)} ${Math.floor(s.length_cm/s.rows)} × ${Math.floor(s.width_cm/s.cols)} cm · ${e('altura','height',l)} ${s.height_cm} cm. ${e('Plano de asignación, no plan de carga certificado.','Allocation map, not a certified load plan.',l)}</p>`
+  </div><p class="fm-muted fm-viewhint">${e('Gira o acerca el modelo; toca un espacio para seleccionarlo. Usa Plano para seleccionar con precisión.','Rotate or zoom the model; tap a space to select. Switch to Top for precise selection.',l)}</p><p class="fm-muted">${e('Cada espacio:','Each space: ',l)} ${Math.floor(s.length_cm/s.rows)} × ${Math.floor(s.width_cm/s.cols)} cm · ${e('altura','height',l)} ${s.height_cm} cm. ${e('Plano de asignación, no plan de carga certificado.','Allocation map, not a certified load plan.',l)}</p>`
  }
  function captureView(root){
   const scene=root?.querySelector('.fm-mapscene'),viewport=scene?.querySelector('.fm-mapviewport');
@@ -43,6 +45,7 @@
    cell:within?focus.dataset.cell:undefined,view:within?focus.dataset.fmView:undefined,viewport:focus===viewport};
  }
  function restoreView(root,state){
+  window.AtlasCAD?.mount(root);
   if(!state)return;
   const scene=root?.querySelector('.fm-mapscene'),viewport=scene?.querySelector('.fm-mapviewport');
   if(!viewport||scene.dataset.fmShipment!==state.id)return;
