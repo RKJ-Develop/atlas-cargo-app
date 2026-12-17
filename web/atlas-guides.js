@@ -62,6 +62,15 @@
  ['Revisa las excepciones y documenta la solución antes de desbloquear piezas. Si reasignas una pieza en reparto, confirma la transferencia física.','Review holds and document the resolution before releasing cargo. When reassigning an out-for-delivery piece, confirm physical transfer.'],
  ['Consulta el historial de acciones por empleado y conserva las referencias de entrega en el expediente privado.','Review staff-attributed custody history and retain delivery references in the private record.']
  ]],
+ 'manager-finance':[
+ ['Centro financiero y conciliación','Financial center & reconciliation'],
+ [
+ ['Abre Financial Center. Practica en modo Alpha test. Usa Actual records solo para obligaciones y movimientos externos reales. Una compra o pago simulado no es ingreso real.','Open Financial Center. Practice in Alpha test. Use Actual records only for real external obligations and money movements. A simulated purchase or payment is not actual revenue.'],
+ ['Registra una cuenta por cobrar vinculada a la orden o reserva; en modo real documenta el acuerdo externo verificado. No combines COP con USD.','Record an internal receivable linked to an order or booking; in actual mode document the verified external agreement. Do not combine COP with USD.'],
+ ['Registra ingresos, reembolsos, costos y recuperaciones como pendientes. Usa una referencia única, etiqueta de cuenta y moneda; no ingreses datos bancarios sensibles.','Record receipts, refunds, expenses and recoveries as pending. Use a unique reference, account label and currency; never enter sensitive banking credentials.'],
+ ['En Reconcile compara fecha, importe, moneda y dirección del movimiento con evidencia independiente. Marca conciliado solo cuando coincidan.','In Reconcile compare date, amount, currency and direction against independent evidence. Mark reconciled only if they match.'],
+ ['El dueño autoriza créditos, anulaciones y correcciones reales. Un reembolso real se registra por separado. Exporta los reportes privados y verifica con contabilidad.','The owner authorizes actual credits, voids and corrections. Record actual refunds separately. Export private reports and review with accounting.']
+ ]],
  'manager-training':[
  ['Alta y capacitación del equipo','Team provisioning & training'],
  [
@@ -110,7 +119,7 @@
  ]]
  };
  const pick=(p,l)=>p[l==='es'?0:1];
- const roles={customer:['customer-account','customer-market','customer-freight','customer-track','customer-plus'],manager:['security','manager-operations','manager-dispatch','manager-training'],warehouse_origin:['security','origin-receiving','exceptions'],warehouse_hub:['security','hub-receiving','exceptions'],courier:['security','courier-delivery','courier-exceptions']};
+ const roles={customer:['customer-account','customer-market','customer-freight','customer-track','customer-plus'],manager:['security','manager-operations','manager-dispatch','manager-training','manager-finance'],warehouse_origin:['security','origin-receiving','exceptions'],warehouse_hub:['security','hub-receiving','exceptions'],courier:['security','courier-delivery','courier-exceptions']};
  const roleName=(r,l)=>pick(({manager:['Gerente de operaciones','Operations manager'],warehouse_origin:['Almacén · Origen','Warehouse · Origin'],warehouse_hub:['Almacén · San Andrés','Warehouse · San Andrés'],courier:['Mensajero','Courier'],owner:['Dueño','Owner'],customer:['Cliente','Customer']})[r]||[r,r],l);
  function markup(role,l,completed=[],interactive=false){
   return '<div class="guide-grid">'+(roles[role]||[]).map(id=>{const [title,steps]=entries[id],done=completed.includes(id);return `<details class="guide-module" ${done?'data-complete="yes"':''}><summary><span><strong>${e(pick(title,l))}</strong><small>${steps.length} ${l==='es'?'pasos':'steps'}${done?' · '+(l==='es'?'Completado':'Completed'):''}</small></span><span aria-hidden="true" class="guide-chevron">+</span></summary><ol>${steps.map(s=>'<li>'+e(pick(s,l))+'</li>').join('')}</ol>${interactive&&!done?`<button class="st-btn st-primary" data-training="${id}">${l==='es'?'He leído este módulo':'I have read this module'}</button>`:''}</details>`}).join('')+'</div>'

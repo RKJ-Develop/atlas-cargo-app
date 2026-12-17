@@ -1,0 +1,13 @@
+'use strict';
+(() => {
+ const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const money=(v,c)=>new Intl.NumberFormat('en-US',{style:'currency',currency:c,currencyDisplay:'code',minimumFractionDigits:c==='USD'?2:0,maximumFractionDigits:c==='USD'?2:0}).format((Number(v)||0)/(c==='USD'?100:1));
+ // Never round financial input. Accept only plain digits and (USD) up to two decimal places.
+ const minor=(s,c)=>{s=String(s).trim().replace(',','.');if(c==='COP'?!/^\d+$/.test(s):c==='USD'?!/^\d+(\.\d{1,2})?$/.test(s):true)throw Error('Enter whole COP pesos or USD with no more than two decimals; no thousands separators.');const [w,f='']=s.split('.');const n=c==='USD'?Number(w)*100+Number(f.padEnd(2,'0')):Number(w);if(!Number.isSafeInteger(n)||n<1||n>100000000000)throw Error('Enter a positive amount within the supported limit.');return n};
+ const major=(n,c)=>c==='USD'?(n/100).toFixed(2):String(n);
+ const net=x=>(x.receipts||0)-(x.refunds||0)-(x.expenses||0)+(x.recoveries||0);
+ const cash=(rows,c)=>rows.filter(x=>x.currency===c).reduce((a,x)=>{for(const k of ['receipts','refunds','expenses','recoveries','pending_count'])a[k]+=(x[k]||0);return a},{receipts:0,refunds:0,expenses:0,recoveries:0,pending_count:0});
+ const labels={market:'Market',freight:'Freight',plus:'Atlas Plus',other:'Other',overhead:'Overhead',receipt:'Customer receipt',refund:'Customer refund',expense:'Expense',recovery:'Expense recovery',pending:'Pending',matched:'Reconciled',rejected:'Rejected',reversed:'Corrected / reversed',open:'Active',void:'Void',supplier:'Supplier merchandise',international_freight:'International freight',local_delivery:'Local delivery',customs:'Customs / import',storage:'Storage',bank_fee:'Bank / payment fee',zelle:'Zelle',bank:'Bank transfer',cash:'Cash',card:'Card',actual:'Actual records',test:'Alpha test'};
+ const es={market:'Market',freight:'Flete',plus:'Atlas Plus',other:'Otro',overhead:'Gastos generales',receipt:'Cobro de cliente',refund:'Reembolso al cliente',expense:'Gasto',recovery:'Recuperación de gasto',pending:'Pendiente',matched:'Conciliado',rejected:'Rechazado',reversed:'Corregido / reversado',open:'Activo',void:'Anulado',supplier:'Mercancía de proveedor',international_freight:'Flete internacional',local_delivery:'Entrega local',customs:'Aduana / importación',storage:'Almacenamiento',bank_fee:'Comisión bancaria / pago',zelle:'Zelle',bank:'Transferencia bancaria',cash:'Efectivo',card:'Tarjeta',actual:'Registros reales',test:'Prueba Alpha'};const label=(x,lang='en')=>(lang==='es'?es[x]:labels[x])||String(x??'');
+ window.AtlasFinanceUI={esc,money,minor,major,net,cash,label};
+})();

@@ -9,7 +9,7 @@ const raw=req=>(req.headers.get('cookie')||'').split(';').map(x=>x.trim()).find(
 const json=(data,status=200,c)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...(c?{'Set-Cookie':c}:{})}});
 const one=(db,q,...args)=>db.prepare(q).bind(...args).first(),all=async(db,q,...args)=>(await db.prepare(q).bind(...args).all()).results;
 const roles=['manager','warehouse_origin','warehouse_hub','courier'];
-const modules={manager:['security','manager-operations','manager-dispatch','manager-training'],warehouse_origin:['security','origin-receiving','exceptions'],warehouse_hub:['security','hub-receiving','exceptions'],courier:['security','courier-delivery','courier-exceptions']};
+const modules={manager:['security','manager-operations','manager-dispatch','manager-training','manager-finance'],warehouse_origin:['security','origin-receiving','exceptions'],warehouse_hub:['security','hub-receiving','exceptions'],courier:['security','courier-delivery','courier-exceptions']};
 const pub=r=>({id:r.id,email:r.email,name:r.name,role:r.role,active:r.active});
 const field=(v,max)=>{if(typeof v!=='string'||!v.trim()||v.length>max)fail(400,'Check the required fields');return v.trim()};
 const email=v=>{const s=field(v,254).toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s))fail(400,'Enter a valid email');return s};
