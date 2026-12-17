@@ -1,3 +1,4 @@
+import {freightRoute} from './freight.mjs';
 import {pushRoute,processPushQueue} from './web-push.mjs';
 import {announcementAdmin} from './announcements.mjs';
 import {notificationsRoute} from './notifications.mjs';
@@ -35,6 +36,7 @@ export default {async fetch(req,env,ctx){let u=new URL(req.url),p=u.pathname,m=r
  let assistant=await assistantRoute(p,m,req,env,body);if(assistant)return assistant;
  let notices=await notificationsRoute(p,m,req,env,body);if(notices)return notices;
  let devicePush=await pushRoute(p,m,req,env,body);if(devicePush)return devicePush;
+ let container=await freightRoute(p,m,req,env,body);if(container)return container;
  let customer=await customerRoute(p,m,req,env,body);if(customer)return customer;
  let imageMatch=p.match(/^\/api\/market\/images\/([a-f0-9-]{36})$/);
  if(imageMatch&&m==='GET'){let r=await db.prepare(`SELECT mime,bytes FROM market_images WHERE id=? AND EXISTS(SELECT 1 FROM market_catalog WHERE image=? AND ${visible})`).bind(imageMatch[1],p).first();if(!r)fail(404,'Image not found');return new Response(new Uint8Array(r.bytes),{headers:{'Content-Type':r.mime,'Cache-Control':'public, max-age=300','X-Content-Type-Options':'nosniff'}})}
@@ -58,7 +60,7 @@ export default {async fetch(req,env,ctx){let u=new URL(req.url),p=u.pathname,m=r
   return json({id,token},201)
  }
  let match=p.match(/^\/api\/market\/orders\/(AT-[a-f0-9-]{36})(?:\/(accept))?$/);if(match){let r=await order(req,env,match[1]);if(m==='GET'&&!match[2])return json({...publicOrder(r),verification:await autoOrderStatus(env,r,true).catch(()=>({state:'exception',reason:'service_unavailable',estimate_cents:null}))});if(m==='POST'&&match[2]==='accept'){let b=await body(req);if(r.status!=='quoted'||b.version!==r.version)fail(409,'Quote changed');await requireFreshQuote(db,r);return json(publicOrder(await update(env,r,'accepted')))} }
- if(p.startsWith('/api/admin/')){await admin(req,env);let broadcasts=await announcementAdmin(p,m,req,env,body,ctx);if(broadcasts)return broadcasts;let assistantAdmin=await assistantRoute(p,m,req,env,body,true);if(assistantAdmin)return assistantAdmin;let plus=await memberAdmin(p,m,req,env,body);if(plus)return plus;let av=await autoAdmin(p,m,req,env,body);if(av)return av;let procurement=await procurementRoute(p,m,req,env,body);if(procurement)return procurement;let smart=await smartRoute(p,m,req,env,body);if(smart)return smart;let commerce=await commerceRoute(p,m,req,env,body);if(commerce)return commerce;
+ if(p.startsWith('/api/admin/')){await admin(req,env);let containerAdmin=await freightRoute(p,m,req,env,body,true);if(containerAdmin)return containerAdmin;let broadcasts=await announcementAdmin(p,m,req,env,body,ctx);if(broadcasts)return broadcasts;let assistantAdmin=await assistantRoute(p,m,req,env,body,true);if(assistantAdmin)return assistantAdmin;let plus=await memberAdmin(p,m,req,env,body);if(plus)return plus;let av=await autoAdmin(p,m,req,env,body);if(av)return av;let procurement=await procurementRoute(p,m,req,env,body);if(procurement)return procurement;let smart=await smartRoute(p,m,req,env,body);if(smart)return smart;let commerce=await commerceRoute(p,m,req,env,body);if(commerce)return commerce;
  if(p==='/api/admin/hub'&&m==='GET')return json(await db.prepare('SELECT * FROM market_hub WHERE id=1').first()||null);
  if(p==='/api/admin/hub'&&m==='POST'){let b=await body(req),address=str(b.address,500),postal=str(b.postal,6),fee=int(b.courier_cents,100000);if(!address||!['880001','880007','880008'].includes(postal))fail(400,'Enter the actual San Andres receiving address and postal code');await db.prepare('INSERT INTO market_hub(id,address,postal,courier_cents,updated_at) VALUES(1,?,?,?,?) ON CONFLICT(id) DO UPDATE SET address=excluded.address,postal=excluded.postal,courier_cents=excluded.courier_cents,updated_at=excluded.updated_at').bind(address,postal,fee,now()).run();return json({ok:true})}
  if(p==='/api/admin/colombia/search'&&m==='POST'){let b=await body(req),term=str(b.term,100),key=str(b.key,512);if(b.free_only!==true||!term||!key)fail(400,'Free account confirmation, search and token required');let rows=await commerceSearch(db,key,term);return json({results:screenColombia(rows),received:rows.length})}

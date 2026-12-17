@@ -59,6 +59,7 @@
   if(area==='communication')applyInboxFilter();
   if(area==='customers')window.loadCommandCustomers?.();
   if(area==='announcements')window.loadAnnouncements?.();
+  if(area==='containers')window.loadContainerAdmin?.();
   syncPostal();
   if(scroll)window.scrollTo({top:0,behavior:'auto'});
   if(focus)$('#cc-page-'+area).focus({preventScroll:true});
