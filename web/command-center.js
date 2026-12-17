@@ -61,6 +61,7 @@
   if(area==='announcements')window.loadAnnouncements?.();
   if(area==='containers')window.loadContainerAdmin?.();
   if(area==='logistics')window.loadLogisticsAdmin?.();else window.stopLogisticsCamera?.();
+  if(area==='team')window.loadStaffAdmin?.();else window.hideStaffAdmin?.();
   syncPostal();
   if(scroll)window.scrollTo({top:0,behavior:'auto'});
   if(focus)$('#cc-page-'+area).focus({preventScroll:true});
