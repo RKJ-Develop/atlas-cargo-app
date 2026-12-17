@@ -1,2 +1,84 @@
-<!doctype html><html lang="es" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#ffffff"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="assets/v7/icon-192.png"><link rel="icon" href="assets/v7/icon-192.png"><script>try{document.documentElement.dataset.theme=JSON.parse(localStorage.getItem("atlas-theme"))==="dark"?"dark":"light";if(document.documentElement.dataset.theme==="dark")document.querySelector('meta[name="theme-color"]').content="#09074f"}catch{}</script><link rel="preload" as="image" href="assets/v7/home-freight.jpg" fetchpriority="high"><link rel="preload" as="image" href="assets/v7/home-market.jpg"><link rel="stylesheet" href="atlas-v7.css?v=announcements023"><title>Atlas Cargo Logistic • Alpha 0.23</title><script defer src="assistant-knowledge.js?v=announcements023"></script><script defer src="atlas-commerce.js?v=announcements023"></script></head><body><div id="app"></div><div id="toast" role="status" aria-live="polite"></div><dialog id="wheel" aria-labelledby="wheel-title"></dialog><dialog id="install" aria-labelledby="install-title"></dialog></body></html>
+<!doctype html><html lang="es" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#ffffff"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="assets/v7/icon-192.png"><link rel="icon" href="assets/v7/icon-192.png"><script>try{document.documentElement.dataset.theme=JSON.parse(localStorage.getItem("atlas-theme"))==="dark"?"dark":"light";if(document.documentElement.dataset.theme==="dark")document.querySelector('meta[name="theme-color"]').content="#09074f"}catch{}</script>
+<style>
+/* Critical launch styling is inline to prevent a flash of the carousel. */
+#atlas-launch{display:none}
+html[data-atlas-launch] body{overflow:hidden;overscroll-behavior:none}
+html[data-atlas-launch] #atlas-launch{position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;width:100%;height:100%;height:100dvh;margin:0;padding:0;border:0;border-radius:0;background:#020238;opacity:1;cursor:pointer;touch-action:manipulation;transition:opacity .18s ease-out;overflow:hidden}
+#atlas-launch video{display:block;width:100%;height:100%;object-fit:contain;pointer-events:none;background:transparent}
+html[data-atlas-launch="fade"] #atlas-launch{opacity:0}
+#atlas-launch:focus{outline:none}
+@media(prefers-reduced-motion:reduce){html[data-atlas-launch] #atlas-launch{transition:none}}
+</style>
+<script id="atlas-launch-bootstrap">
+(() => {
+  'use strict';
+  const root=document.documentElement;
+  const active=()=>root.hasAttribute('data-atlas-launch');
+  window.atlasSplashActive=active;
+  // New foreground document launches only. Never obscure a notification link,
+  // refresh, history restoration, reduced-motion or data-saving preference.
+  const nav=performance.getEntriesByType?.('navigation')?.[0]?.type;
+  const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  if(document.hidden||reduced?.matches||navigator.connection?.saveData||
+    (nav&&nav!=='navigate')||(!nav&&performance.navigation&&performance.navigation.type!==0)||
+    location.hash||new URLSearchParams(location.search).get('announcements')==='1')return;
+  let launch=null,video=null,startTimer,stallTimer,hardTimer,fadeTimer,playing=false,done=false,fading=false,begun=false;
+  const clean=()=>{
+    if(done)return;
+    done=true;
+    clearTimeout(startTimer);clearTimeout(stallTimer);clearTimeout(hardTimer);clearTimeout(fadeTimer);
+    root.removeAttribute('data-atlas-launch');
+    document.getElementById('app')?.removeAttribute('inert');
+    try{if(video){video.pause();video.removeAttribute('src');video.load()}}catch{}
+    launch?.remove();
+    window.removeEventListener('keydown',key);
+    document.removeEventListener('visibilitychange',visibility);
+    window.removeEventListener('pagehide',clean);
+    reduced?.removeEventListener?.('change',motionChange);
+    window.dispatchEvent(new Event('atlas-splash-end'));
+  };
+  const finish=(fade=false)=>{
+    if(done||fading)return;
+    if(fade){fading=true;root.setAttribute('data-atlas-launch','fade');fadeTimer=setTimeout(clean,180)}
+    else clean();
+  };
+  const key=e=>{if(e.key==='Escape'){e.preventDefault();finish()}};
+  const visibility=()=>{if(document.hidden)clean()};
+  const motionChange=e=>{if(e.matches)clean()};
+  window.atlasDismissSplash=clean;
+  root.setAttribute('data-atlas-launch','active');
+  // Watchdog applies even if the app/deferred JavaScript or media fails.
+  hardTimer=setTimeout(clean,7600);
+  window.addEventListener('keydown',key);
+  document.addEventListener('visibilitychange',visibility);
+  window.addEventListener('pagehide',clean);
+  reduced?.addEventListener?.('change',motionChange);
+  function start(){
+    if(begun)return;
+    begun=true;
+    if(done||!active()||document.hidden){clean();return}
+    launch=document.getElementById('atlas-launch');video=document.getElementById('atlas-launch-video');
+    if(!launch||!video){clean();return}
+    document.getElementById('app')?.setAttribute('inert','');
+    let english=false;
+    try{english=JSON.parse(localStorage.getItem('atlas-v3-lang'))==='en'}catch{}
+    launch.setAttribute('aria-label',english?'Skip Atlas launch animation':'Omitir animación de inicio de Atlas');
+    launch.addEventListener('click',()=>finish(),{once:true});
+    video.addEventListener('playing',()=>{playing=true;clearTimeout(startTimer);clearTimeout(stallTimer)});
+    video.addEventListener('waiting',()=>{if(playing&&!fading&&!done){clearTimeout(stallTimer);stallTimer=setTimeout(clean,1100)}});
+    video.addEventListener('stalled',()=>{if(playing&&video.readyState<3&&!fading&&!done){clearTimeout(stallTimer);stallTimer=setTimeout(clean,1100)}});
+    video.addEventListener('ended',()=>finish(true),{once:true});
+    video.addEventListener('error',clean,{once:true});
+    startTimer=setTimeout(clean,2000);
+    video.muted=true;video.defaultMuted=true;video.playsInline=true;
+    video.poster='assets/v7/atlas-orbit-024.webp';
+    video.src='assets/v7/atlas-orbit-024.mp4';
+    try{const p=video.play();if(p&&typeof p.catch==='function')p.catch(clean)}catch{clean()}
+  }
+  window.atlasBeginSplash=start;
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});
+  else start();
+})();
+</script>
+<link rel="preload" as="image" href="assets/v7/home-freight.jpg" fetchpriority="high"><link rel="preload" as="image" href="assets/v7/home-market.jpg"><link rel="stylesheet" href="atlas-v7.css?v=splash024"><title>Atlas Cargo Logistic • Alpha 0.24</title><script defer src="assistant-knowledge.js?v=splash024"></script><script defer src="atlas-commerce.js?v=splash024"></script></head><body><button id="atlas-launch" type="button" aria-label="Omitir animación de inicio de Atlas"><video id="atlas-launch-video" muted playsinline preload="none" aria-hidden="true" disablepictureinpicture disableremoteplayback></video></button><div id="app"></div><div id="toast" role="status" aria-live="polite"></div><dialog id="wheel" aria-labelledby="wheel-title"></dialog><dialog id="install" aria-labelledby="install-title"></dialog><script>window.atlasBeginSplash?.()</script></body></html>
 
