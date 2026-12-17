@@ -48,7 +48,7 @@ html[data-atlas-launch="fade"] #atlas-launch{opacity:0}
   window.atlasDismissSplash=clean;
   root.setAttribute('data-atlas-launch','active');
   // Watchdog applies even if the app/deferred JavaScript or media fails.
-  hardTimer=setTimeout(clean,7600);
+  hardTimer=setTimeout(clean,4500);
   window.addEventListener('keydown',key);
   document.addEventListener('visibilitychange',visibility);
   window.addEventListener('pagehide',clean);
@@ -65,14 +65,14 @@ html[data-atlas-launch="fade"] #atlas-launch{opacity:0}
     launch.setAttribute('aria-label',english?'Skip Atlas launch animation':'Omitir animación de inicio de Atlas');
     launch.addEventListener('click',()=>finish(),{once:true});
     video.addEventListener('playing',()=>{playing=true;clearTimeout(startTimer);clearTimeout(stallTimer)});
-    video.addEventListener('waiting',()=>{if(playing&&!fading&&!done){clearTimeout(stallTimer);stallTimer=setTimeout(clean,1100)}});
-    video.addEventListener('stalled',()=>{if(playing&&video.readyState<3&&!fading&&!done){clearTimeout(stallTimer);stallTimer=setTimeout(clean,1100)}});
+    video.addEventListener('waiting',()=>{if(playing&&!fading&&!done){clearTimeout(stallTimer);stallTimer=setTimeout(clean,800)}});
+    video.addEventListener('stalled',()=>{if(playing&&video.readyState<3&&!fading&&!done){clearTimeout(stallTimer);stallTimer=setTimeout(clean,800)}});
     video.addEventListener('ended',()=>finish(true),{once:true});
     video.addEventListener('error',clean,{once:true});
-    startTimer=setTimeout(clean,2000);
+    startTimer=setTimeout(clean,1500);
     video.muted=true;video.defaultMuted=true;video.playsInline=true;
     video.poster='assets/v7/atlas-orbit-024.webp';
-    video.src='assets/v7/atlas-orbit-024.mp4';
+    video.src='assets/v7/atlas-orbit-024-fast.mp4';
     try{const p=video.play();if(p&&typeof p.catch==='function')p.catch(clean)}catch{clean()}
   }
   window.atlasBeginSplash=start;
@@ -80,5 +80,5 @@ html[data-atlas-launch="fade"] #atlas-launch{opacity:0}
   else start();
 })();
 </script>
-<link rel="preload" as="image" href="assets/v7/home-freight.jpg" fetchpriority="high"><link rel="preload" as="image" href="assets/v7/home-market.jpg"><link rel="stylesheet" href="atlas-v7.css?v=splash024"><title>Atlas Cargo Logistic • Alpha 0.24</title><script defer src="assistant-knowledge.js?v=splash024"></script><script defer src="atlas-commerce.js?v=splash024"></script></head><body><button id="atlas-launch" type="button" aria-label="Omitir animación de inicio de Atlas"><video id="atlas-launch-video" muted playsinline preload="none" aria-hidden="true" disablepictureinpicture disableremoteplayback></video></button><div id="app"></div><div id="toast" role="status" aria-live="polite"></div><dialog id="wheel" aria-labelledby="wheel-title"></dialog><dialog id="install" aria-labelledby="install-title"></dialog><script>window.atlasBeginSplash?.()</script></body></html>
+<link rel="preload" as="image" href="assets/v7/home-freight.jpg" fetchpriority="high"><link rel="preload" as="image" href="assets/v7/home-market.jpg"><link rel="stylesheet" href="atlas-v7.css?v=splash0241"><title>Atlas Cargo Logistic • Alpha 0.24.1</title><script defer src="assistant-knowledge.js?v=splash0241"></script><script defer src="atlas-commerce.js?v=splash0241"></script></head><body><button id="atlas-launch" type="button" aria-label="Omitir animación de inicio de Atlas"><video id="atlas-launch-video" muted playsinline preload="none" aria-hidden="true" disablepictureinpicture disableremoteplayback></video></button><div id="app"></div><div id="toast" role="status" aria-live="polite"></div><dialog id="wheel" aria-labelledby="wheel-title"></dialog><dialog id="install" aria-labelledby="install-title"></dialog><script>window.atlasBeginSplash?.()</script></body></html>
 
