@@ -83,3 +83,65 @@ BEGIN
  SELECT customer_id,'container:'||NEW.id||':'||NEW.status||':'||lower(hex(randomblob(5))),NEW.id,'container_'||NEW.status,NEW.updated_at
  FROM atlas_container_bookings WHERE shipment_id=NEW.id AND status IN ('pending','confirmed');
 END;
+
+-- 0.26: immutable quote revisions, simulated payment and audit history.
+-- Existing holds and confirmed legacy bookings remain intact.
+CREATE TABLE IF NOT EXISTS atlas_container_quotes (
+ id TEXT PRIMARY KEY, booking_id TEXT NOT NULL REFERENCES atlas_container_bookings(id),
+ currency TEXT NOT NULL CHECK(currency IN ('COP','USD')),
+ freight_minor INTEGER NOT NULL CHECK(freight_minor BETWEEN 1 AND 1000000000),
+ handling_minor INTEGER NOT NULL CHECK(handling_minor BETWEEN 0 AND 1000000000),
+ discount_minor INTEGER NOT NULL CHECK(discount_minor>=0 AND discount_minor<freight_minor+handling_minor),
+ total_minor INTEGER NOT NULL CHECK(total_minor=freight_minor+handling_minor-discount_minor AND total_minor>0),
+ terms TEXT NOT NULL, valid_until TEXT NOT NULL, issued_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+ status TEXT NOT NULL DEFAULT 'offered' CHECK(status IN ('offered','accepted','declined','payment_submitted','verified','superseded','void')),
+ accepted_at TEXT, test_reference TEXT, payment_submitted_at TEXT, verified_at TEXT, review_note TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS atlas_container_quote_active ON atlas_container_quotes(booking_id) WHERE status IN ('offered','accepted','payment_submitted','verified');
+CREATE INDEX IF NOT EXISTS atlas_container_quote_booking ON atlas_container_quotes(booking_id);
+CREATE TABLE IF NOT EXISTS atlas_container_quote_events (
+ event_id TEXT PRIMARY KEY, quote_id TEXT NOT NULL, booking_id TEXT NOT NULL,
+ previous_status TEXT, status TEXT NOT NULL, occurred_at TEXT NOT NULL, test_reference TEXT, note TEXT
+);
+CREATE INDEX IF NOT EXISTS atlas_container_quote_events_booking ON atlas_container_quote_events(booking_id,occurred_at);
+CREATE TRIGGER IF NOT EXISTS atlas_container_quote_insert_guard BEFORE INSERT ON atlas_container_quotes BEGIN
+ SELECT CASE WHEN NEW.status<>'offered' OR NOT EXISTS(SELECT 1 FROM atlas_container_bookings b JOIN atlas_container_shipments s ON s.id=b.shipment_id WHERE b.id=NEW.booking_id AND b.status='pending' AND s.status IN ('open','closed') AND s.departure>strftime('%Y-%m-%d','now','-5 hours') AND NEW.valid_until>=strftime('%Y-%m-%d','now','-5 hours') AND NEW.valid_until<s.departure) THEN RAISE(ABORT,'quote_invalid_schedule') END;
+END;
+CREATE TRIGGER IF NOT EXISTS atlas_container_quote_immutable BEFORE UPDATE ON atlas_container_quotes
+WHEN OLD.id<>NEW.id OR OLD.booking_id<>NEW.booking_id OR OLD.currency<>NEW.currency OR OLD.freight_minor<>NEW.freight_minor OR OLD.handling_minor<>NEW.handling_minor OR OLD.discount_minor<>NEW.discount_minor OR OLD.total_minor<>NEW.total_minor OR OLD.terms<>NEW.terms OR OLD.valid_until<>NEW.valid_until OR OLD.issued_at<>NEW.issued_at
+BEGIN SELECT RAISE(ABORT,'quote_immutable'); END;
+CREATE TRIGGER IF NOT EXISTS atlas_container_quote_transition BEFORE UPDATE OF status ON atlas_container_quotes WHEN OLD.status<>NEW.status
+BEGIN
+ SELECT CASE WHEN NOT (
+ (OLD.status='offered' AND NEW.status IN ('accepted','declined','superseded','void')) OR
+ (OLD.status='accepted' AND NEW.status IN ('payment_submitted','void')) OR
+ (OLD.status='payment_submitted' AND NEW.status IN ('accepted','verified','void'))
+ ) THEN RAISE(ABORT,'quote_invalid_transition') END;
+ SELECT CASE WHEN NEW.status<>'void' AND NOT EXISTS(SELECT 1 FROM atlas_container_bookings b JOIN atlas_container_shipments s ON s.id=b.shipment_id WHERE b.id=OLD.booking_id AND b.status='pending' AND s.status IN ('open','closed') AND s.departure>strftime('%Y-%m-%d','now','-5 hours')) THEN RAISE(ABORT,'quote_invalid_schedule') END;
+ SELECT CASE WHEN NEW.status='accepted' AND OLD.status='offered' AND (OLD.valid_until<strftime('%Y-%m-%d','now','-5 hours') OR NEW.accepted_at IS NULL) THEN RAISE(ABORT,'quote_expired') END;
+ SELECT CASE WHEN NEW.status='payment_submitted' AND (NEW.test_reference IS NULL OR substr(NEW.test_reference,1,5)<>'TEST-' OR NEW.payment_submitted_at IS NULL) THEN RAISE(ABORT,'quote_invalid_transition') END;
+ SELECT CASE WHEN NEW.status='verified' AND (NEW.verified_at IS NULL OR NEW.test_reference IS NULL) THEN RAISE(ABORT,'quote_invalid_transition') END;
+END;
+CREATE TRIGGER IF NOT EXISTS atlas_container_quote_insert_notice AFTER INSERT ON atlas_container_quotes BEGIN
+ INSERT INTO atlas_container_quote_events VALUES('QE-'||lower(hex(randomblob(16))),NEW.id,NEW.booking_id,NULL,NEW.status,NEW.issued_at,NULL,NULL);
+ INSERT INTO atlas_container_notices(customer_id,event_id,shipment_id,state,occurred_at)
+ SELECT customer_id,'container:'||NEW.id||':offered',shipment_id,'container_quote_offered',NEW.issued_at FROM atlas_container_bookings WHERE id=NEW.booking_id;
+END;
+CREATE TRIGGER IF NOT EXISTS atlas_container_quote_transition_notice AFTER UPDATE OF status ON atlas_container_quotes WHEN OLD.status<>NEW.status
+BEGIN
+ INSERT INTO atlas_container_quote_events VALUES('QE-'||lower(hex(randomblob(16))),NEW.id,NEW.booking_id,OLD.status,NEW.status,NEW.updated_at,COALESCE(NEW.test_reference,OLD.test_reference),NEW.review_note);
+ INSERT INTO atlas_container_notices(customer_id,event_id,shipment_id,state,occurred_at)
+ SELECT customer_id,'container:'||NEW.id||':'||NEW.status||':'||lower(hex(randomblob(5))),shipment_id,
+ CASE WHEN OLD.status='payment_submitted' AND NEW.status='accepted' THEN 'container_payment_rejected'
+ WHEN NEW.status='payment_submitted' THEN 'container_payment_submitted' WHEN NEW.status='verified' THEN 'container_payment_verified' ELSE 'container_quote_'||NEW.status END,NEW.updated_at
+ FROM atlas_container_bookings WHERE id=NEW.booking_id AND NEW.status IN ('accepted','declined','payment_submitted','verified');
+ -- Verification is one atomic SQL transaction: quote verification and reservation confirmation.
+ UPDATE atlas_container_bookings SET status='confirmed',updated_at=NEW.updated_at WHERE id=NEW.booking_id AND status='pending' AND NEW.status='verified';
+END;
+CREATE TRIGGER IF NOT EXISTS atlas_container_quote_release AFTER UPDATE OF status ON atlas_container_bookings WHEN NEW.status='released' AND OLD.status<>NEW.status
+BEGIN
+ UPDATE atlas_container_quotes SET status='void',updated_at=NEW.updated_at WHERE booking_id=NEW.id AND status IN ('offered','accepted','payment_submitted');
+END;
+CREATE TRIGGER IF NOT EXISTS atlas_container_quote_confirm_guard BEFORE UPDATE OF status ON atlas_container_bookings
+WHEN OLD.status='pending' AND NEW.status='confirmed' AND EXISTS(SELECT 1 FROM atlas_container_quotes WHERE booking_id=OLD.id)
+BEGIN SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM atlas_container_quotes WHERE booking_id=OLD.id AND status='verified') THEN RAISE(ABORT,'quote_payment_required') END; END;

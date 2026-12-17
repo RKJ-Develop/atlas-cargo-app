@@ -1,4 +1,5 @@
 import {customerSession} from './accounts.mjs';
+import {quoteSelect,withQuote,quoteMutation} from './freight-quote.mjs';
 const fail=(status,message)=>{throw Object.assign(Error(message),{status})};
 const json=(o,status=200)=>Response.json(o,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 const now=()=>new Date().toISOString(), today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Bogota',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -12,12 +13,12 @@ const run=(db,q,...args)=>db.prepare(q).bind(...args).run();
 async function memberNo(db,cid){await run(db,"INSERT OR IGNORE INTO atlas_container_members(customer_id,member_no) VALUES(?,'AM-'||upper(hex(randomblob(8))))",cid);const r=await one(db,'SELECT member_no FROM atlas_container_members WHERE customer_id=?',cid);if(!r)fail(503,'Member number unavailable');return r.member_no}
 async function shipment(db,sid){const s=await one(db,'SELECT * FROM atlas_container_shipments WHERE id=?',id(sid,'CS'));if(!s)fail(404,'Shipment not found');return s}
 const bookingsOpen=s=>s.status==='open'&&s.departure>today();
-function cleanShipment(s){return {id:s.id,label:s.label,origin:s.origin,destination:s.destination,departure:s.departure,eta:s.eta,container_type:s.container_type,rows:s.rows,cols:s.cols,length_cm:s.length_cm,width_cm:s.width_cm,height_cm:s.height_cm,payload_kg:s.payload_kg,status:s.status,bookings_open:bookingsOpen(s),booking_reason:bookingsOpen(s)?null:s.status==='open'?'departure_passed':s.status}}
+function cleanShipment(s){return {id:s.id,label:s.label,origin:s.origin,destination:s.destination,departure:s.departure,eta:s.eta,container_type:s.container_type,rows:s.rows,cols:s.cols,length_cm:s.length_cm,width_cm:s.width_cm,height_cm:s.height_cm,payload_kg:s.payload_kg,status:s.status,bookings_open:bookingsOpen(s),quote_actions_open:['open','closed'].includes(s.status)&&s.departure>today(),booking_reason:bookingsOpen(s)?null:s.status==='open'?'departure_passed':s.status}}
 function selectedCells(s,input,max=24){if(!Array.isArray(input)||input.length<1||input.length>max||input.some(x=>!Number.isInteger(x)||x<0||x>=s.rows*s.cols)||new Set(input).size!==input.length)fail(400,'Choose 1 to 24 valid spaces');return [...input].sort((a,b)=>a-b)}
 function bookingData(s,b){const cells=selectedCells(s,b.cells),rs=cells.map(x=>Math.floor(x/s.cols)),cs=cells.map(x=>x%s.cols),h=Math.max(...rs)-Math.min(...rs)+1,w=Math.max(...cs)-Math.min(...cs)+1;if(h*w!==cells.length)fail(400,'Choose one connected rectangular space');const l=num(b.length_cm,1,1500),width=num(b.width_cm,1,1500),height=num(b.height_cm,1,s.height_cm),kg=num(b.weight_kg,1,s.payload_kg),cl=s.length_cm*h/s.rows,cw=s.width_cm*w/s.cols;
  if(!((l<=cl&&width<=cw)||(width<=cl&&l<=cw)))fail(409,'Cargo exceeds selected floor space; choose a larger rectangle');
  return {cells,description:str(b.description,500),length:l,width,height,kg}}
-const errors={booking_closed:'Booking is closed or departure date passed',invalid_cells:'Invalid spaces',existing_booking:'One active reservation per shipment. Release it before selecting again.',space_unavailable:'One or more spaces are no longer available. Refresh the map.',weight_unavailable:'Declared weight exceeds remaining payload; contact Atlas.',invalid_transition:'Invalid shipment or booking state change',invalid_schedule:'Set a future departure and at least one bookable space',pending_bookings:'Review or release every pending booking before departure',active_bookings:'Release all active bookings before canceling the shipment'};
+const errors={quote_invalid_schedule:'Quote or payment is outside the permitted sailing dates',quote_invalid_transition:'Quote or payment status changed; refresh',quote_expired:'The quote has expired; ask Atlas for a new quote',quote_immutable:'Quote pricing and terms cannot be changed; issue a new revision',quote_payment_required:'An accepted quote and verified simulated payment are required',booking_closed:'Booking is closed or departure date passed',invalid_cells:'Invalid spaces',existing_booking:'One active reservation per shipment. Release it before selecting again.',space_unavailable:'One or more spaces are no longer available. Refresh the map.',weight_unavailable:'Declared weight exceeds remaining payload; contact Atlas.',invalid_transition:'Invalid shipment or booking state change',invalid_schedule:'Set a future departure and at least one bookable space',pending_bookings:'Review or release every pending booking before departure',active_bookings:'Release all active bookings before canceling the shipment'};
 async function guarded(fn){try{return await fn()}catch(e){for(const [key,message] of Object.entries(errors))if(String(e.message).includes(key))fail(409,message);if(String(e.message).includes('UNIQUE constraint failed'))fail(409,'A reservation already exists or changed. Refresh.');throw e}}
 async function listShipments(db,who,admin=false){let rows=admin?await all(db,'SELECT * FROM atlas_container_shipments ORDER BY created_at DESC LIMIT 100'):await all(db,`SELECT s.* FROM atlas_container_shipments s WHERE s.status='open' OR EXISTS(SELECT 1 FROM atlas_container_bookings b WHERE b.shipment_id=s.id AND b.customer_id=?) ORDER BY CASE s.status WHEN 'open' THEN 0 ELSE 1 END,s.departure LIMIT 100`,who.id);return rows.map(cleanShipment)}
 async function mapData(db,s,who,admin=false){
@@ -27,9 +28,9 @@ async function mapData(db,s,who,admin=false){
  FROM atlas_container_slots sl LEFT JOIN atlas_container_bookings b ON sl.booking_id=b.id LEFT JOIN atlas_container_members m ON m.customer_id=b.customer_id WHERE sl.shipment_id=? ORDER BY sl.cell`,s.id);
  const weights=await one(db,"SELECT COALESCE(sum(weight_kg),0) AS kg FROM atlas_container_bookings WHERE shipment_id=? AND status IN ('pending','confirmed')",s.id);
  const result={shipment:cleanShipment(s),remaining_kg:Math.max(0,s.payload_kg-weights.kg),slots:slots.map(x=>({cell:x.cell,zone:x.zone,state:x.booking_id?(admin?'taken':x.customer_id===who.id?'mine':'taken'):x.zone==='blocked'?'blocked':x.zone==='plus'&&!admin&&!who.membership_active?'priority':'available',...(admin&&x.booking_id?{member_no:x.member_no,booking_id:x.booking_id,booking_status:x.status}:{})}))};
- if(admin){result.bookings=await all(db,`SELECT b.id,b.cells,b.description,b.length_cm,b.width_cm,b.height_cm,b.weight_kg,b.status,b.created_at,b.updated_at,b.cell_count,c.email,c.membership_active,m.member_no FROM atlas_container_bookings b JOIN atlas_customers c ON c.id=b.customer_id JOIN atlas_container_members m ON m.customer_id=b.customer_id WHERE b.shipment_id=? ORDER BY CASE WHEN b.status IN ('pending','confirmed') THEN 0 ELSE 1 END,b.created_at DESC LIMIT 500`,s.id);return result}
+ if(admin){result.bookings=await all(db,`SELECT b.id,b.cells,b.description,b.length_cm,b.width_cm,b.height_cm,b.weight_kg,b.status,b.created_at,b.updated_at,b.cell_count,c.email,c.membership_active,m.member_no,${quoteSelect('b')} FROM atlas_container_bookings b JOIN atlas_customers c ON c.id=b.customer_id JOIN atlas_container_members m ON m.customer_id=b.customer_id WHERE b.shipment_id=? ORDER BY CASE WHEN b.status IN ('pending','confirmed') THEN 0 ELSE 1 END,b.created_at DESC LIMIT 500`,s.id);result.bookings=result.bookings.map(withQuote);return result}
  result.member_no=await memberNo(db,who.id);result.plus=who.membership_active===1;
- result.my_booking=await one(db,"SELECT id,cells,description,length_cm,width_cm,height_cm,weight_kg,status,created_at,updated_at FROM atlas_container_bookings WHERE shipment_id=? AND customer_id=? ORDER BY CASE WHEN status IN ('pending','confirmed') THEN 0 ELSE 1 END,created_at DESC LIMIT 1",s.id,who.id)||null;
+ result.my_booking=withQuote(await one(db,`SELECT b.id,b.cells,b.description,b.length_cm,b.width_cm,b.height_cm,b.weight_kg,b.status,b.created_at,b.updated_at,${quoteSelect('b')} FROM atlas_container_bookings b WHERE b.shipment_id=? AND b.customer_id=? ORDER BY CASE WHEN b.status IN ('pending','confirmed') THEN 0 ELSE 1 END,b.created_at DESC LIMIT 1`,s.id,who.id));
  return result
 }
 async function claim(db,s,who,b){
@@ -59,6 +60,7 @@ export async function freightRoute(p,m,req,env,body,admin=false){
   return json({id:sid,status:b.publish===true?'open':'draft'},201)
  }
  const s=await shipment(db,b.shipment_id);
+ if(await guarded(()=>quoteMutation(db,s,who,b,route,admin)))return json(await mapData(db,await shipment(db,s.id),who,admin));
  if(admin&&route==='zone'){
   if(!['standard','plus','blocked'].includes(b.zone))fail(400,'Invalid zone');
   const cells=selectedCells(s,b.cells,s.rows*s.cols);
@@ -78,7 +80,7 @@ export async function freightRoute(p,m,req,env,body,admin=false){
   const bid=id(b.booking_id,'CB'),bk=await one(db,'SELECT * FROM atlas_container_bookings WHERE id=? AND shipment_id=?',bid,s.id);
   if(!bk||(!admin&&bk.customer_id!==who.id))fail(404,'Reservation not found');
   if(!admin&&bk.status!=='pending')fail(409,'Contact Atlas to release a confirmed reservation');
-  if(route==='confirm'&&b.fit_ack!==true)fail(400,'Confirm physical fit and weight review first');
+  if(route==='confirm'&&bk.status!=='confirmed')fail(409,'Issue a quote, obtain customer acceptance, and verify simulated payment before confirmation');
   const next=route==='confirm'?'confirmed':'released';
   if(bk.status===next)return json(await mapData(db,s,who,admin));
   const r=await guarded(()=>run(db,'UPDATE atlas_container_bookings SET status=?,updated_at=? WHERE id=? AND status=?',next,now(),bid,bk.status));if(!r.meta.changes)fail(409,'Reservation changed; refresh');

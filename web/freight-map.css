@@ -120,3 +120,15 @@ html[data-theme=dark] .fm-shell:not(.fm-admin){--fm-paper:#16183b;--fm-bg:#1b1d4
 #fm-customer-form label{font-size:14px}
 .fm-admin #fm-inspector{scroll-margin-top:90px}
 .fm-booking-date{font-variant-numeric:tabular-nums}
+
+/* Freight quotation workbench — isolated from the model and Market checkout. */
+.fq-card{background:var(--fm-paper);border:1px solid var(--fm-line);border-radius:14px;padding:14px;display:grid;gap:13px;margin-top:13px}
+.fq-card h3{margin:0;font-size:17px}.fq-status{display:inline-flex;align-items:center;font-size:12px;font-weight:750;border-radius:7px;padding:5px 8px;background:#e8e2d4;color:#594520;line-height:1.35;max-width:100%;overflow-wrap:anywhere}
+.fq-price{display:grid;gap:8px}.fq-price-line{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:13px}.fq-price-line b{white-space:nowrap;font-variant-numeric:tabular-nums}
+.fq-total{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:14px 12px;border-radius:10px;background:#15283b;color:#fff}.fq-total span{font-size:13px}.fq-total strong{color:#ffe2a4;font-size:clamp(16px,3.5vw,22px);line-height:1.15;overflow-wrap:anywhere;text-align:right}
+.fq-meta{display:grid;grid-template-columns:1fr 1.2fr;gap:7px 9px;margin:0;font-size:12px}.fq-meta dd{margin:0;overflow-wrap:anywhere;font-weight:650}.fq-meta dt{opacity:.8}
+.fq-terms{display:grid;gap:6px;margin:0!important;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}.fq-terms b{font-size:12px}.fq-verify{border-top:1px solid var(--fm-line);padding-top:12px}
+.fq-overview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}.fq-overview div{display:grid;padding:10px;border:1px solid var(--fm-line);border-radius:10px;background:var(--fm-bg)}.fq-overview strong{font-size:23px;font-variant-numeric:tabular-nums}.fq-overview span{font-size:12px}
+.fq-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));list-style:none!important;margin:0!important;padding:0!important;gap:4px}.fq-steps li{font-size:10px;font-weight:700;line-height:1.2;min-width:0;overflow-wrap:anywhere;text-align:center;padding:7px 3px;border-top:3px solid #8b96a5;color:var(--fm-ink)}.fq-steps li[data-done=true]{border-top-color:#bc963f}
+.fq-card .fm-status:empty{display:none}.fq-card .fm-actions{margin:0}.fq-card input,.fq-card textarea,.fq-card select{min-width:0}
+@media(max-width:420px){.fq-card{padding:10px}.fq-card .fm-fields{grid-template-columns:1fr}.fq-price-line b{white-space:normal;text-align:right}}
