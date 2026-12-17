@@ -58,6 +58,7 @@
   if(area==='verification'||area==='fulfillment')switchQueue(area,filter);
   if(area==='communication')applyInboxFilter();
   if(area==='customers')window.loadCommandCustomers?.();
+  if(area==='announcements')window.loadAnnouncements?.();
   syncPostal();
   if(scroll)window.scrollTo({top:0,behavior:'auto'});
   if(focus)$('#cc-page-'+area).focus({preventScroll:true});

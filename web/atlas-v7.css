@@ -245,3 +245,7 @@
 #market-order-detail:not(:empty){margin-bottom:20px}
 @media(max-width:760px){.top.wrap{padding-inline:12px;gap:6px}.top .logo{width:80px}.top .tools{gap:5px}.top .tools .circle{width:40px;height:40px}.top .lang button{padding-inline:7px}.notice-card{padding:13px 11px;gap:10px}.notice-kind{width:36px;height:36px;flex-basis:36px}.notice-row h3{font-size:17px}.notice-count{right:-4px;top:-4px}}
 @media(max-width:360px){.top.wrap{padding-inline:9px;gap:4px}.top .logo{width:65px}.top .tools{gap:3px}.top .tools .circle{width:36px;height:36px}.top .lang button{padding:6px}.top .account-action{min-width:49px}}
+.notice-ann-message{white-space:pre-wrap}.notice-category{font-weight:700;color:var(--cx-text)!important}
+.notice-device{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px;background:var(--cx-bg);border:1px solid var(--cx-border);border-radius:14px;color:var(--cx-text)}
+.notice-device p{margin:4px 0 0;line-height:1.4}.notice-device .pill{min-height:44px;flex:none}
+@media(max-width:480px){.notice-device{align-items:start;flex-wrap:wrap}.notice-device .pill{width:100%}}

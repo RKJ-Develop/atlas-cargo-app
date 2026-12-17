@@ -28,5 +28,10 @@
       "database_id": "ac996cc0-1b7d-4f2f-a3cb-12232ea63fd9"
     }
   ],
-  "main": "market-worker.mjs"
+  "main": "market-worker.mjs",
+  "triggers": {
+    "crons": [
+      "*/5 * * * *"
+    ]
+  }
 }
