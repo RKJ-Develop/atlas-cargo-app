@@ -1,3 +1,4 @@
+import {notificationsRoute} from './notifications.mjs';
 import {assistantRoute} from './assistant.mjs';
 import {customerRoute,memberAdmin,customerSession,ownsOrder,orderAccount,linkOrderStatement} from './accounts.mjs';
 import {startAuto,autoOrderStatus,autoAdmin,describe} from './autoverify.mjs';
@@ -30,6 +31,7 @@ export default {async fetch(req,env,ctx){let u=new URL(req.url),p=u.pathname,m=r
  if(!db)fail(503,'Market database not configured');
  if(m!=='GET'&&req.headers.get('origin')&&req.headers.get('origin')!==u.origin)fail(403,'Invalid origin');
  let assistant=await assistantRoute(p,m,req,env,body);if(assistant)return assistant;
+ let notices=await notificationsRoute(p,m,req,env,body);if(notices)return notices;
  let customer=await customerRoute(p,m,req,env,body);if(customer)return customer;
  let imageMatch=p.match(/^\/api\/market\/images\/([a-f0-9-]{36})$/);
  if(imageMatch&&m==='GET'){let r=await db.prepare(`SELECT mime,bytes FROM market_images WHERE id=? AND EXISTS(SELECT 1 FROM market_catalog WHERE image=? AND ${visible})`).bind(imageMatch[1],p).first();if(!r)fail(404,'Image not found');return new Response(new Uint8Array(r.bytes),{headers:{'Content-Type':r.mime,'Cache-Control':'public, max-age=300','X-Content-Type-Options':'nosniff'}})}
