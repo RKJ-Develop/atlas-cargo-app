@@ -1,3 +1,4 @@
+import {cargoNoticeFeed,cargoReadStatements} from './logistics.mjs';
 import {containerNoticeFeed,containerReadStatements} from './freight.mjs';
 import {announcementFeed,announcementReadStatements} from './announcements.mjs';
 import {customerSession} from './accounts.mjs';
@@ -11,7 +12,7 @@ async function offer(db,who){
  return r?{event_id:'offer:'+m,kind:'offer',entity_id:m,state:'available',occurred_at:null,read_at:r.read_at,is_current:true}:null;
 }
 async function feed(db,who){
- const [result,monthly,broadcasts,containerNotices]=await Promise.all([db.prepare(`SELECT n.event_id,n.kind,n.entity_id,n.state,n.occurred_at,n.read_at,n.source_version,
+ const [result,monthly,broadcasts,containerNotices,cargoNotices]=await Promise.all([db.prepare(`SELECT n.event_id,n.kind,n.entity_id,n.state,n.occurred_at,n.read_at,n.source_version,
  CASE n.kind WHEN 'order' THEN o.status WHEN 'freight' THEN f.status WHEN 'support' THEN t.status END AS current_state,
  o.version AS current_version,o.quote_expires_at,o.fulfillment,
  CASE WHEN o.fulfillment='san_andres_hub' AND h.address=o.hub_address AND h.postal=o.hub_postal AND (o.delivery_mode='pickup' OR h.courier_cents=o.courier_cents) THEN 1 ELSE 0 END AS hub_matches
@@ -22,14 +23,14 @@ async function feed(db,who){
  LEFT JOIN atlas_freight_requests f ON n.kind='freight' AND n.entity_id=f.id AND f.customer_id=n.customer_id
  LEFT JOIN atlas_assistant_tickets t ON n.kind='support' AND n.entity_id=t.id AND t.customer_id=n.customer_id
  WHERE n.customer_id=? AND ((n.kind='order' AND o.id IS NOT NULL) OR (n.kind='freight' AND f.id IS NOT NULL) OR (n.kind='support' AND t.id IS NOT NULL))
- ORDER BY n.occurred_at DESC,n.event_id DESC LIMIT ?`).bind(who.id,MAX).all(),offer(db,who),announcementFeed(db,who),containerNoticeFeed(db,who)]);
+ ORDER BY n.occurred_at DESC,n.event_id DESC LIMIT ?`).bind(who.id,MAX).all(),offer(db,who),announcementFeed(db,who),containerNoticeFeed(db,who),cargoNoticeFeed(db,who)]);
  const items=result.results.map(r=>{
   const current=r.state===r.current_state&&(r.kind!=='order'||r.source_version===r.current_version);
   const quote=r.kind==='order'&&r.state==='quoted';
   return {event_id:r.event_id,kind:r.kind,entity_id:r.entity_id,state:r.state,occurred_at:r.occurred_at||null,read_at:r.read_at,is_current:current,
    ...(quote?{quote_expires_at:current?r.quote_expires_at:null,quote_actionable:current&&r.hub_matches===1&&Date.parse(r.quote_expires_at)>Date.now()}: {})};
  });
- items.push(...broadcasts,...containerNotices);
+ items.push(...broadcasts,...containerNotices,...cargoNotices);
  // A still-valid quote gets priority over routine history and monthly offers.
  items.sort((a,b)=>Number(!!b.quote_actionable)-Number(!!a.quote_actionable)||String(b.occurred_at||'').localeCompare(String(a.occurred_at||'')));
  const visible=items.slice(0,MAX);if(monthly)visible.push(monthly);return {items:visible,unread:visible.filter(x=>!x.read_at).length,limit:MAX};
@@ -42,7 +43,7 @@ export async function notificationsRoute(p,m,req,env,body){
  if(p.endsWith('/read')&&m==='POST'){
   const b=await body(req);
   if(!Array.isArray(b.ids)||b.ids.length>MAX+1||b.ids.some(x=>typeof x!=='string'||!/^[-a-zA-Z0-9:]{1,120}$/.test(x)))fail(400,'Invalid notification selection');
-  const ids=[...new Set(b.ids)],ts=new Date().toISOString(),events=ids.filter(x=>!x.startsWith('offer:')&&!x.startsWith('announcement:')&&!x.startsWith('container:')),statements=[...announcementReadStatements(db,who,ids,ts),...containerReadStatements(db,who,ids,ts)];
+  const ids=[...new Set(b.ids)],ts=new Date().toISOString(),events=ids.filter(x=>!x.startsWith('offer:')&&!x.startsWith('announcement:')&&!x.startsWith('container:')&&!x.startsWith('cargo:')),statements=[...announcementReadStatements(db,who,ids,ts),...containerReadStatements(db,who,ids,ts),...cargoReadStatements(db,who,ids,ts)];
   for(let i=0;i<events.length;i+=40){const chunk=events.slice(i,i+40);statements.push(db.prepare('UPDATE atlas_customer_notices SET read_at=COALESCE(read_at,?) WHERE customer_id=? AND event_id IN ('+chunk.map(()=>'?').join(',')+')').bind(ts,who.id,...chunk))}
   if(ids.some(x=>x.startsWith('offer:'))){const active=await offer(db,who);if(active&&ids.includes(active.event_id))statements.push(db.prepare('INSERT OR IGNORE INTO atlas_offer_notice_reads(customer_id,month,read_at) VALUES(?,?,?)').bind(who.id,active.entity_id,ts))}
   if(statements.length)await db.batch(statements);
