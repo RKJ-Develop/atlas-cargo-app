@@ -79,7 +79,7 @@
   if(area==='now')window.loadNowAdmin?.();else window.hideNowAdmin?.();
   window.setOpsAIContext?.(area==='market-orders'?(views[area]==='purchase'?'purchasing':'verification'):area==='communication'&&views.communication==='announcements'?'announcements':work);
   if(area==='finance')window.loadFinanceAdmin?.(keyRaw);else window.hideFinanceAdmin?.();
-  if(area==='overview')refreshSummary();
+  if(area==='overview'){refreshSummary();window.loadUnifiedRegister?.()}
   syncPostal();
   if(scroll)window.scrollTo({top:0,behavior:'auto'});
   if(focus)$('#cc-page-'+area).focus({preventScroll:true});
@@ -145,6 +145,7 @@
   renderOverview();
  }
  function reset(){
+  window.clearUnifiedRegister?.();
   window.hideOpsAI?.();
   window.hideNowAdmin?.();
   generation++;summarySeq++;summary=null;refreshing=false;orders=null;catalog=null;support=null;lastAt=null;

@@ -14,7 +14,7 @@
  ['Comprar en Market','Shop in Market'],
  [
  ['En Market, desliza entre productos y toca la tarjeta para ver detalles. Selecciona variante y cantidad cuando estén disponibles.','In Market, swipe between products and tap a card for details. Select variant and quantity when available.'],
- ['Añade al carrito o solicita un producto por enlace. Envía la solicitud con tu cuenta iniciada.','Add to cart or request a product by link. Submit the request while signed in.'],
+ ['Añade al carrito o solicita un producto por descripción. Envía la solicitud con tu cuenta iniciada.','Add to cart or request a product by description. Submit the request while signed in.'],
  ['Atlas verifica el producto y la entrega al hub. Revisa la cotización y sus condiciones antes de aceptar. En Alpha los pagos y compras son de prueba.','Atlas checks product and hub delivery. Review the quote and terms before accepting. Alpha payment and purchases are simulated.']
  ]],
  'customer-freight':[
