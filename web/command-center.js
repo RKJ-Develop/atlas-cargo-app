@@ -4,7 +4,7 @@
 (() => {
  const tabs=[...document.querySelectorAll('[data-cc-tab]')], pages=[...document.querySelectorAll('.cc-page')];
  const names=new Set(tabs.map(x=>x.dataset.ccTab));
- const defaults={communication:'inbox',verification:'requests',catalog:'published',customers:'members'};
+ const defaults={communication:'inbox','market-orders':'verify',catalog:'published',customers:'members'};
  const views={...defaults};
  const shipping=new Set(['purchased','shipped_direct','miami_received','consolidated','in_transit','arrived','hub_received','inspected','ready_pickup','courier_assigned','out_for_delivery']);
  const pre=new Set(['requested','quoted','accepted']);
@@ -48,6 +48,7 @@
   views[area]=key;
   for(const p of document.querySelectorAll('[data-cc-subpanel^="'+area+':"]'))p.hidden=p!==target;
   for(const b of document.querySelectorAll('[data-cc-view^="'+area+':"]'))b.setAttribute('aria-pressed',String(b.dataset.ccView===area+':'+key));
+  if(area==='market-orders'&&connected())window.setOpsAIContext?.(key==='purchase'?'purchasing':'verification');
   if(area==='communication'){
    $('#assistant-ops').hidden=key==='announcements';
    if(key==='announcements'&&connected())window.loadAnnouncements?.();
@@ -56,20 +57,26 @@
  }
  function activate(route,{filter,focus=false,scroll=true}={}){
   if(!connected())return false;
-  const [raw,keyRaw]=String(route).split(':');const area=raw==='announcements'?'communication':raw,key=raw==='announcements'?'announcements':keyRaw;
+  const [raw,keyRaw]=String(route).split(':');
+  const area=raw==='announcements'?'communication':['verification','purchasing'].includes(raw)?'market-orders':raw;
+  const key=raw==='announcements'?'announcements':raw==='verification'?'verify':raw==='purchasing'?'purchase':keyRaw;
   if(raw==='ops-ai'){window.openOpsAI?.();return true}
   if(!names.has(area))return false;
   for(const b of tabs){const selected=b.dataset.ccTab===area;b.setAttribute('aria-selected',String(selected));b.tabIndex=selected?0:-1}
   for(const p of pages)p.hidden=p.id!=='cc-page-'+area;
   if(defaults[area])subview(area,key||views[area]||defaults[area]);
-  if(area==='verification'||area==='fulfillment')switchQueue(area,filter);
+  if(area==='market-orders'){
+   if(views[area]==='verify'){switchQueue('verification',filter);if(raw==='verification'&&keyRaw==='automatic')$('#cc-market-autochecks').open=true}
+   else if(views[area]==='purchase')window.loadProcurement?.();
+  }
+  if(area==='fulfillment')switchQueue(area,filter);
   if(area==='communication')applyInboxFilter();
   if(area==='customers')window.loadCommandCustomers?.();
   if(area==='containers')window.loadContainerAdmin?.();
   if(area==='logistics')window.loadLogisticsAdmin?.();else window.stopLogisticsCamera?.();
   if(area==='team')window.loadStaffAdmin?.();else window.hideStaffAdmin?.();
   if(area==='now')window.loadNowAdmin?.();else window.hideNowAdmin?.();
-  window.setOpsAIContext?.(area==='communication'&&views.communication==='announcements'?'announcements':area);
+  window.setOpsAIContext?.(area==='market-orders'?(views[area]==='purchase'?'purchasing':'verification'):area==='communication'&&views.communication==='announcements'?'announcements':area);
   if(area==='finance')window.loadFinanceAdmin?.();else window.hideFinanceAdmin?.();
   syncPostal();
   if(scroll)window.scrollTo({top:0,behavior:'auto'});
@@ -78,8 +85,8 @@
  }
  window.atlasCommandNavigate=activate;
  async function openOrder(id,state){
-  const area=shipping.has(state)||closed.has(state)||state==='payment_verified'?'fulfillment':'verification';
-  if(!activate(area==='verification'?'verification:requests':'fulfillment',{filter:'all'}))return;
+  const area=shipping.has(state)||closed.has(state)?'fulfillment':'verification';
+  if(!activate(area==='verification'?'market-orders:verify':'fulfillment',{filter:'all'}))return;
   $('#cc-order-search').value='';applyOrderFilter();
   const card=document.getElementById('order-'+id);
   if(!card){status('This order is newer than the loaded queue. Click Refresh orders to open it.');return}
@@ -87,7 +94,7 @@
   card.classList.add('cc-target');
   card.scrollIntoView({block:'start',behavior:'smooth'});
  }
- window.atlasCommandRevealOrder=id=>{activate('verification:requests',{filter:'all',scroll:false});$('#cc-order-search').value='';applyOrderFilter()};
+ window.atlasCommandRevealOrder=id=>{activate('market-orders:verify',{filter:'all',scroll:false});$('#cc-order-search').value='';applyOrderFilter()};
  function syncPostal(){
   const p=$('#direct-zip'),hub=window.hubConfig?.postal;
   if(!p)return;
@@ -144,7 +151,7 @@
   set('cc-auth-title','Connect to Atlas');renderOverview();
   // Switch shared queue back to verification without calling any API.
   const q=$('#verify-queue');if(q.parentNode!==$('#cc-verify-mount'))$('#cc-verify-mount').appendChild(q);
-  queueArea='verification';lastHubPostal=null;$('#cc-order-filter').value='prepurchase';$('#cc-order-search').value='';
+  $('#cc-market-autochecks').open=false;queueArea='verification';lastHubPostal=null;$('#cc-order-filter').value='prepurchase';$('#cc-order-search').value='';
   for(const p of pages)p.hidden=p.id!=='cc-page-overview';
   for(const b of tabs){const selected=b.dataset.ccTab==='overview';b.setAttribute('aria-selected',String(selected));b.tabIndex=selected?0:-1}
   for(const b of document.querySelectorAll('[data-cc-inbox-filter]'))b.setAttribute('aria-pressed',String(b.dataset.ccInboxFilter==='open'));
@@ -159,11 +166,11 @@
  document.addEventListener('click',e=>{
   const tab=e.target.closest('[data-cc-tab]');if(tab){activate(tab.dataset.ccTab,{focus:false});return}
   const go=e.target.closest('[data-cc-go]');if(go){activate(go.dataset.ccGo,{filter:go.dataset.ccFilter,focus:true});return}
-  const sub=e.target.closest('[data-cc-view]');if(sub){const [area,key]=sub.dataset.ccView.split(':');subview(area,key);if(area==='verification'&&key==='requests')switchQueue('verification');return}
+  const sub=e.target.closest('[data-cc-view]');if(sub){const [area,key]=sub.dataset.ccView.split(':');if(area==='market-orders')activate(area+':'+key,{scroll:false});else subview(area,key);return}
   const f=e.target.closest('[data-cc-inbox-filter]');if(f){inboxFilter=f.dataset.ccInboxFilter;for(const b of document.querySelectorAll('[data-cc-inbox-filter]'))b.setAttribute('aria-pressed',String(b===f));applyInboxFilter();return}
   const a=e.target.closest('a[href^="#"]');if(!a)return;
   const href=a.getAttribute('href');
-  if(href==='#verify-queue'||href==='#purchase-desk'){e.preventDefault();activate(href==='#verify-queue'?'verification:requests':'purchasing',{focus:true})}
+  if(href==='#verify-queue'||href==='#purchase-desk'){e.preventDefault();activate(href==='#verify-queue'?'market-orders:verify':'market-orders:purchase',{focus:true})}
  });
  document.querySelector('.cc-tablist').addEventListener('keydown',e=>{
   const i=tabs.indexOf(document.activeElement);if(i<0)return;
