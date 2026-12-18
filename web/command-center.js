@@ -48,22 +48,28 @@
   views[area]=key;
   for(const p of document.querySelectorAll('[data-cc-subpanel^="'+area+':"]'))p.hidden=p!==target;
   for(const b of document.querySelectorAll('[data-cc-view^="'+area+':"]'))b.setAttribute('aria-pressed',String(b.dataset.ccView===area+':'+key));
+  if(area==='communication'){
+   $('#assistant-ops').hidden=key==='announcements';
+   if(key==='announcements'&&connected())window.loadAnnouncements?.();
+   if(connected())window.setOpsAIContext?.(key==='announcements'?'announcements':'communication');
+  }
  }
  function activate(route,{filter,focus=false,scroll=true}={}){
   if(!connected())return false;
-  const [area,key]=String(route).split(':');if(!names.has(area))return false;
+  const [raw,keyRaw]=String(route).split(':');const area=raw==='announcements'?'communication':raw,key=raw==='announcements'?'announcements':keyRaw;
+  if(raw==='ops-ai'){window.openOpsAI?.();return true}
+  if(!names.has(area))return false;
   for(const b of tabs){const selected=b.dataset.ccTab===area;b.setAttribute('aria-selected',String(selected));b.tabIndex=selected?0:-1}
   for(const p of pages)p.hidden=p.id!=='cc-page-'+area;
   if(defaults[area])subview(area,key||views[area]||defaults[area]);
   if(area==='verification'||area==='fulfillment')switchQueue(area,filter);
   if(area==='communication')applyInboxFilter();
   if(area==='customers')window.loadCommandCustomers?.();
-  if(area==='announcements')window.loadAnnouncements?.();
   if(area==='containers')window.loadContainerAdmin?.();
   if(area==='logistics')window.loadLogisticsAdmin?.();else window.stopLogisticsCamera?.();
   if(area==='team')window.loadStaffAdmin?.();else window.hideStaffAdmin?.();
   if(area==='now')window.loadNowAdmin?.();else window.hideNowAdmin?.();
-  if(area==='ops-ai')window.loadOpsAI?.();else window.hideOpsAI?.();
+  window.setOpsAIContext?.(area==='communication'&&views.communication==='announcements'?'announcements':area);
   if(area==='finance')window.loadFinanceAdmin?.();else window.hideFinanceAdmin?.();
   syncPostal();
   if(scroll)window.scrollTo({top:0,behavior:'auto'});
@@ -145,7 +151,7 @@
  }
  window.atlasCommandReset=reset;
  window.atlasCommandConnected=()=>{
-  if(!connected())return;$('#cc-auth').classList.add('cc-connected');$('#login').hidden=true;$('#logout').hidden=false;set('cc-auth-title','Connected to Atlas');activate('overview',{scroll:false});window.loadAssistantDashboard?.();
+  if(!connected())return;$('#cc-auth').classList.add('cc-connected');$('#login').hidden=true;$('#logout').hidden=false;set('cc-auth-title','Connected to Atlas');activate('overview',{scroll:false});window.loadOpsAI?.();window.loadAssistantDashboard?.();
  };
  $('#cc-refresh').addEventListener('click',refreshOverview);
  $('#cc-order-filter').addEventListener('change',applyOrderFilter);$('#cc-order-search').addEventListener('input',applyOrderFilter);
