@@ -1,3 +1,4 @@
+import {imageRoute,validPhoto,validPhotoId,checkImageEdit} from './now-images.mjs';
 import {customerSession,orderAccount} from './accounts.mjs';
 const now=()=>new Date().toISOString(),fail=(status,message)=>{throw Object.assign(Error(message),{status})};
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
@@ -10,13 +11,13 @@ const datePattern=/^\d{4}-\d{2}-\d{2}$/;
 const today=()=>new Date(Date.now()-5*3600*1000).toISOString().slice(0,10);
 const validDate=v=>datePattern.test(v)&&!isNaN(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;
 const amount=(p,plus)=>plus?Math.max(1,p.price_cop-Math.floor(p.price_cop*p.plus_percent/100)):p.price_cop;
-const aggregate="SELECT p.*,COALESCE(SUM(l.on_hand),0) on_hand,COALESCE(SUM(l.held),0) held,COALESCE(SUM(CASE WHEN l.expires_on IS NULL OR l.expires_on>date('now','-5 hours') THEN l.on_hand-l.held ELSE 0 END),0) available,COALESCE(SUM(CASE WHEN l.expires_on<=date('now','-5 hours') THEN l.on_hand ELSE 0 END),0) expired_units FROM atlas_now_products p LEFT JOIN atlas_now_lots l ON l.product_id=p.id ";
+const aggregate="SELECT p.*,(SELECT credit FROM atlas_now_image_provenance ip WHERE ip.photo_id=p.photo) AS photo_credit,(SELECT source_url FROM atlas_now_image_provenance ip WHERE ip.photo_id=p.photo AND ip.source_url LIKE 'https://images.openfoodfacts.org/%') AS photo_credit_url,COALESCE(SUM(l.on_hand),0) on_hand,COALESCE(SUM(l.held),0) held,COALESCE(SUM(CASE WHEN l.expires_on IS NULL OR l.expires_on>date('now','-5 hours') THEN l.on_hand-l.held ELSE 0 END),0) available,COALESCE(SUM(CASE WHEN l.expires_on<=date('now','-5 hours') THEN l.on_hand ELSE 0 END),0) expired_units FROM atlas_now_products p LEFT JOIN atlas_now_lots l ON l.product_id=p.id ";
 const config=async db=>one(db,'SELECT * FROM atlas_now_config WHERE id=1');
 const sameOrigin=req=>{if(req.method!=='GET'&&req.headers.get('origin')!==new URL(req.url).origin)fail(403,'Invalid origin')};
 async function guard(fn){try{return await fn()}catch(e){const s=String(e.message);if(/now_(stock_changed|price_changed|delivery_changed|incomplete|invalid_transition|expired)|UNIQUE constraint failed/i.test(s))fail(409,'Stock, price or record changed. Refresh and try again.');if(s.includes('now_hold_limit'))fail(409,'Maximum three open local reservations. Release an existing reservation first.');throw e}}
 async function sweep(db){const ts=now();await run(db,"UPDATE atlas_now_orders SET state='expired',changed_at=?,changed_by='system',reason='Reservation or lot expired' WHERE state='held' AND (expires_at<=? OR EXISTS(SELECT 1 FROM atlas_now_allocations a JOIN atlas_now_lots l ON l.id=a.lot_id WHERE a.order_id=atlas_now_orders.id AND l.expires_on IS NOT NULL AND l.expires_on<=date('now','-5 hours')))",ts,Date.now())}
 export const expireNowHolds=sweep;
-function publicProduct(p,plus){return {id:p.id,name_en:p.name_en,name_es:p.name_es,brand:p.brand,pack:p.pack,category:p.category,price_cop:p.price_cop,unit_cop:amount(p,plus),available:p.available,photo:p.photo?'/api/now/photo/'+p.photo:null,plus_percent:plus?p.plus_percent:0}}
+function publicProduct(p,plus){return {id:p.id,name_en:p.name_en,name_es:p.name_es,brand:p.brand,pack:p.pack,category:p.category,price_cop:p.price_cop,unit_cop:amount(p,plus),available:p.available,photo:p.photo?'/api/now/photo/'+p.photo:null,photo_credit:p.photo_credit||null,photo_credit_url:p.photo_credit_url||null,plus_percent:plus?p.plus_percent:0}}
 const safeOrder=async(db,r,admin=false)=>{const lines=await all(db,'SELECT product_id,name_en,name_es,pack,qty,unit_cop FROM atlas_now_lines WHERE order_id=? ORDER BY product_id',r.id);return {id:r.id,mode:r.mode,state:r.state,delivery_cop:r.delivery_cop,merchandise_cop:r.merchandise_cop,total_cop:r.total_cop,plus_test:!!r.plus_test,created_at:r.created_at,expires_at:r.expires_at,pickup_note:r.pickup_note,pickup_code:!admin&&r.state==='held'?r.pickup_code:undefined,delivery_snapshot:admin&&r.state==='held'&&r.delivery_snapshot?JSON.parse(r.delivery_snapshot):undefined,lines,...(admin?{member_ref:r.customer_id,reason:r.reason}:{}),alpha:true}}
 function decodePhoto(v){
  const m=typeof v==='string'&&v.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/);if(!m)fail(400,'Use JPEG, PNG or WebP');
@@ -26,16 +27,17 @@ function decodePhoto(v){
  if(!sig)fail(400,'Invalid photo signature');return {mime:'image/'+m[1],bytes:bytes.buffer}
 }
 async function catalog(db,who){await sweep(db);const plus=who?.membership_active===1;
- const rows=await all(db,aggregate+'WHERE p.published=1 GROUP BY p.id HAVING available>0 ORDER BY p.category,p.brand,p.name_en LIMIT 500');
+ const rows=await all(db,aggregate+'WHERE p.published=1 AND '+validPhoto('p')+' GROUP BY p.id HAVING available>0 ORDER BY p.category,p.brand,p.name_en LIMIT 500');
  const c=await config(db);return {products:rows.map(p=>publicProduct(p,plus)),delivery_enabled:!!c.delivery_enabled,delivery_cop:c.delivery_cop,plus_test:plus,observed_at:now()}}
 export async function nowRoute(p,m,req,env,body,actor=null){
  const admin=p.startsWith('/api/admin/now/'),pub=p.startsWith('/api/now/');
  if(!admin&&!pub)return null;const db=env.MARKET_DB,key=p.slice(admin?15:9);
  sameOrigin(req);
  if(admin&&(!actor||!['owner','manager'].includes(actor.role)))fail(403,'Manager access required');
+ if(admin&&key.startsWith('images/'))return imageRoute(key,m,req,env,body,actor);
  if(pub&&key.startsWith('photo/')&&m==='GET'){
   const id=key.slice(6);if(!/^[a-f0-9-]{36}$/.test(id))fail(404,'Photo not found');
-  const r=await one(db,'SELECT f.mime,f.bytes FROM atlas_now_photos f WHERE f.id=? AND EXISTS(SELECT 1 FROM atlas_now_products p WHERE p.photo=f.id AND p.published=1)',id);
+  const r=await one(db,'SELECT f.mime,f.bytes FROM atlas_now_photos f WHERE f.id=? AND EXISTS(SELECT 1 FROM atlas_now_products p WHERE p.photo=f.id AND p.published=1) AND '+validPhotoId('f.id'),id);
   if(!r)fail(404,'Photo not found');return new Response(new Uint8Array(r.bytes),{headers:{'Content-Type':r.mime,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}})
  }
  if(pub&&key==='catalog'&&m==='GET')return json(await catalog(db,await customerSession(req,db)));
@@ -55,7 +57,7 @@ export async function nowRoute(p,m,req,env,body,actor=null){
    const plus=who.membership_active===1,lines=[],seen=new Set();let merchandise=0;
    for(const x of b.items){
     const id=text(x.id,100),qty=integer(x.qty,1,20);if(seen.has(id))fail(400,'Duplicate item');seen.add(id);
-    const p=await one(db,'SELECT * FROM atlas_now_products WHERE id=? AND published=1',id);if(!p||!p.price_cop)fail(409,'Product unavailable');
+    const p=await one(db,'SELECT * FROM atlas_now_products WHERE id=? AND published=1 AND '+validPhoto('atlas_now_products'),id);if(!p||!p.price_cop)fail(409,'Product unavailable');
     const unit=amount(p,plus);if(unit!==x.unit_cop)fail(409,'Price changed; refresh');
     const lots=await all(db,"SELECT id,on_hand-held AS free FROM atlas_now_lots WHERE product_id=? AND on_hand>held AND (expires_on IS NULL OR expires_on>date('now','-5 hours')) ORDER BY expires_on IS NULL,expires_on,received_at,id",id);
     let remaining=qty;const allocation=[];for(const l of lots){const n=Math.min(remaining,l.free);if(n){allocation.push({id:l.id,qty:n});remaining-=n}if(!remaining)break}
@@ -77,7 +79,8 @@ export async function nowRoute(p,m,req,env,body,actor=null){
  if(key==='dashboard'&&m==='GET'){
   const products=await all(db,aggregate+'GROUP BY p.id ORDER BY p.published DESC,(p.pack<>\'\') DESC,p.category,p.brand,p.name_en LIMIT 500');
   const orders=await all(db,"SELECT * FROM atlas_now_orders WHERE state<>'building' ORDER BY state='held' DESC,created_at DESC LIMIT 100");
-  return json({products,orders:await Promise.all(orders.map(r=>safeOrder(db,r,true))),config:await config(db),audit:await all(db,'SELECT entity_id,action,actor,at,note FROM atlas_now_audit ORDER BY id DESC LIMIT 50')})
+  const candidates=await all(db,"SELECT * FROM atlas_now_barcode_candidates");
+  return json({products,candidates,orders:await Promise.all(orders.map(r=>safeOrder(db,r,true))),config:await config(db),audit:await all(db,'SELECT entity_id,action,actor,at,note FROM atlas_now_audit ORDER BY id DESC LIMIT 50')})
  }
  if(key==='lots'&&m==='GET'){const id=text(new URL(req.url).searchParams.get('id'),100);return json(await all(db,'SELECT * FROM atlas_now_lots WHERE product_id=? ORDER BY received_at DESC LIMIT 200',id))}
  if(key==='product'&&m==='POST'){
@@ -87,7 +90,9 @@ export async function nowRoute(p,m,req,env,body,actor=null){
   if(!categories.includes(cat)||bar&&!/^[A-Z0-9._-]+$/.test(bar))fail(400,'Invalid category or barcode/SKU');
   const cost=b.cost_cop==null?null:integer(b.cost_cop,0,100000000),price=b.price_cop==null?null:integer(b.price_cop,1,100000000),low=integer(b.low,0,100000),discount=integer(b.plus_percent||0,0,50),plan=integer(b.plan_qty??old?.plan_qty??0,0,100000);
   let photo=old?.photo||null,photoData=null;if(b.photo){photoData=decodePhoto(b.photo);if(b.photo_rights!==true)fail(400,'Confirm photo rights');photo=uuid()}
+  if(old&&!photoData)await checkImageEdit(db,old,bar,brand,pack);
   const published=b.published===true?1:0;
+  if(published&&old&&!photoData&&!await one(db,'SELECT id FROM atlas_now_products WHERE id=? AND '+validPhoto('atlas_now_products'),id))fail(400,'Sourced photo permission has expired; remove or replace it before publishing');
   if(published&&(!pack||cost===null||price===null||!photo||b.verified!==true))fail(400,'Confirm exact pack, landed cost, price, photo rights and goods eligibility before publishing');
   const ts=now()+'-'+uuid(),vals=[en,es,brand,cat,bar,pack,cost,price,discount,low,plan,photo,published,ts];
   const stm=[];if(photoData)stm.push(db.prepare('INSERT INTO atlas_now_photos(id,mime,bytes) VALUES(?,?,?)').bind(photo,photoData.mime,photoData.bytes));
