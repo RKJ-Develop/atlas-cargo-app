@@ -92,7 +92,7 @@
   $('#cc-order-search').value='';applyOrderFilter();
   let card=document.getElementById('order-'+id);
   if(!card){const g=generation,t=secret;try{const next=await api('orders');if(g!==generation||t!==secret||!connected())return;if(window.atlasRenderMarketOrders?.(next)===false){set('cc-order-count','Unsaved form preserved. Use Refresh orders after saving.');return}orders=next;applyOrderFilter();card=document.getElementById('order-'+id)}catch{set('cc-order-count','Could not refresh this order. Retry Refresh orders.');return}}
-  if(!card){set('cc-order-count','Order is outside the loaded queue. Refresh or use the exact order lookup when available.');return}
+  if(!card){set('cc-order-count','Order is outside the loaded queue. Refresh the queue or contact the owner to locate this record.');return}
   for(const n of document.querySelectorAll('.cc-target'))n.classList.remove('cc-target');
   card.classList.add('cc-target');
   card.scrollIntoView({block:'start',behavior:'smooth'});
@@ -123,7 +123,7 @@
    b.textContent=r.id||'Order';s.textContent=labels[r.status]||String(r.status||'Unknown status');left.append(b,s);
    btn.className='cc-secondary';btn.type='button';btn.textContent='Open';btn.addEventListener('click',()=>openOrder(r.id,r.status));row.append(left,btn);recent.append(row)
   }
-  set('cc-snapshot',summary?'Snapshot · '+new Date(summary.as_of).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',timeZone:'America/Bogota'})+' Colombia time'+(summary.unavailable?.length?' · Some counts unavailable':''):'Priority counts not available. Refresh overview.');
+  set('cc-snapshot',summary?'Snapshot · '+new Date(summary.as_of).toLocaleString('en-US',{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',timeZone:'America/Bogota'})+' Colombia time'+(summary.unavailable?.length?' · Some counts unavailable':''):'Priority counts not available. Refresh overview.');
  }
  window.atlasCommandData=payload=>{if(!connected())return;if(Array.isArray(payload.orders))orders=payload.orders;if(Array.isArray(payload.catalog))catalog=payload.catalog;lastAt=new Date();renderOverview();applyOrderFilter();syncPostal()};
  window.atlasCommandSupport=s=>{if(!connected())return;support=Array.isArray(s?.tickets)?fmt(s.tickets,150,t=>t.status==='open'):null;renderOverview();applyInboxFilter()};
