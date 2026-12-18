@@ -121,3 +121,8 @@
 .ann-state{font-size:11px;font-weight:750;color:#33415c;background:#eef1f6;padding:4px 8px;border-radius:20px}.ann-state.published{background:#d8f3e1;color:#235432}.ann-state.expired,.ann-state.withdrawn{background:#f4e9de;color:#784320}
 @media(max-width:1000px){.ann-layout{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.ann-fields,.ann-previews{grid-template-columns:minmax(0,1fr)}.ann-counts{gap:5px}.ann-counts>div{padding:9px}.ann-counts strong{font-size:19px}.ann-counts small{font-size:11px}}
+
+/* 0.31.3: ordered departments without new navigation clicks. */
+.cc-nav-group{padding:13px 9px 3px;margin:0;color:#52617b;font-size:10px;font-weight:750;text-transform:uppercase;letter-spacing:.07em;grid-column:1/-1}
+.cc-nav-group:first-child{padding-top:0}
+@media(max-width:800px){.cc-nav-group{display:none}}

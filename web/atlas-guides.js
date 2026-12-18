@@ -49,15 +49,15 @@
  'manager-operations':[
  ['Operaciones y reservas','Operations & bookings'],
  [
- ['Abre el Centro de Operaciones. Revisa solicitudes, verificación, cotizaciones, catálogo y comunicaciones por sus pestañas.','Open the Operations Center. Review requests, verification, quotes, catalog and communication in their separate tabs.'],
- ['En Freight crea una salida, configura el contenedor, las zonas de prioridad y la capacidad. Confirma reservas solo con evidencia de cotización y pago de prueba.','In Freight create a sailing, configure the container, priority zones and capacity. Confirm bookings only with quote and simulated payment evidence.'],
- ['Consulta el manifiesto en Warehouse: todas las piezas activas deben estar cargadas, dentro del peso declarado y sin excepciones antes de salir cuando se usa el registro.','Review the Warehouse manifest: all active pieces must be loaded, within booked weight and clear of exceptions before departure when the cargo ledger is in use.'],
+ ['Abre el Centro de Operaciones. Usa Pedidos Market para verificar, cotizar y comprar; el Catálogo Market es de proveedores y Atlas NOW es inventario local.','Open the Operations Center. Use Market Orders to verify, quote and purchase; Market Catalog is supplier listings and Atlas NOW is local inventory.'],
+ ['En Flete y entrega > Contenedores y reservas crea una salida, configura el contenedor, las zonas de prioridad y la capacidad. Confirma reservas solo con evidencia de cotización y pago de prueba.','In Freight & Delivery > Containers & Bookings create a sailing, configure the container, priority zones and capacity. Confirm bookings only with quote and simulated payment evidence.'],
+ ['Consulta el manifiesto en Warehouse: todas las piezas activas deben estar cargadas, dentro del peso declarado y sin excepciones antes de salir cuando se usa el registro.','Review the Warehouse & Courier manifest: all active pieces must be loaded, within booked weight and clear of exceptions before departure when the cargo ledger is in use.'],
  ['Registra salida y llegada reales. La llegada del contenedor no confirma recepción de cada pieza. No declares una compra o pago real desde Alpha.','Record actual departure and arrival. Container arrival does not receive every piece. Do not claim real purchases or payments from Alpha.']
  ]],
  'manager-dispatch':[
  ['Asignaciones, entregas y excepciones','Assignments, deliveries & exceptions'],
  [
- ['En Warehouse abre una pieza inspeccionada y elige un mensajero activo. Añade solo las instrucciones de entrega necesarias, verificadas con el cliente.','In Warehouse open an inspected piece and select an active courier. Enter only necessary delivery instructions, verified with the customer.'],
+ ['En Warehouse abre una pieza inspeccionada y elige un mensajero activo. Añade solo las instrucciones de entrega necesarias, verificadas con el cliente.','In Freight & Delivery > Warehouse & Courier open an inspected piece and select an active courier. Enter only necessary delivery instructions, verified with the customer.'],
  ['El personal del hub registra la entrega física al mensajero. El mensajero solo verá su propia asignación y confirmará la entrega con una referencia.','Hub staff record physical handoff to the courier. The courier sees only their assignments and confirms delivery with a reference.'],
  ['Revisa las excepciones y documenta la solución antes de desbloquear piezas. Si reasignas una pieza en reparto, confirma la transferencia física.','Review holds and document the resolution before releasing cargo. When reassigning an out-for-delivery piece, confirm physical transfer.'],
  ['Consulta el historial de acciones por empleado y conserva las referencias de entrega en el expediente privado.','Review staff-attributed custody history and retain delivery references in the private record.']
@@ -74,7 +74,7 @@
  'manager-training':[
  ['Alta y capacitación del equipo','Team provisioning & training'],
  [
- ['En Equipo y capacitación, crea una cuenta por persona. Selecciona origen, hub, mensajero o gerente según sus funciones; solo el dueño puede crear gerentes.','In Team & training, create one account per person. Select origin, hub, courier or manager based on responsibilities; only the owner creates managers.'],
+ ['En Equipo y capacitación, crea una cuenta por persona. Selecciona origen, hub, mensajero o gerente según sus funciones; solo el dueño puede crear gerentes.','In Administration > Team & Training, create one account per person. Select origin, hub, courier or manager based on responsibilities; only the owner creates managers.'],
  ['Entrega la clave generada una sola vez por un canal privado. Nunca la copies en un anuncio ni la compartas con todo el equipo.','Share the once-displayed generated key through a private channel. Never put it in an announcement or share it with the entire team.'],
  ['Pide que complete los módulos de su rol. El panel muestra el progreso registrado por cada persona; la lectura no certifica competencia práctica.','Ask staff to finish their role modules. The panel shows self-recorded progress; reading does not certify practical competency.'],
  ['Valida la práctica con una etiqueta de prueba. Desactiva a personal saliente; restablece claves perdidas y vuelve a asignar entregas pendientes.','Validate practical skills with a test label. Disable departing staff; reset lost keys and reassign outstanding deliveries.']

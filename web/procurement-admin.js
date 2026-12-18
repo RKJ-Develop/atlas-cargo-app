@@ -1,6 +1,7 @@
 'use strict';
 (()=>{
-let queue=[],busy=false;
+let queue=[],busy=false,epoch=0,loadSeq=0;
+const session=()=>({token:secret,g:adminSessionGeneration,e:epoch}),current=x=>!!x.token&&secret===x.token&&adminSessionGeneration===x.g&&epoch===x.e;
 const code=/^[A-Z0-9]{10}$/;
 function exactItems(r){
  let items=[];try{items=JSON.parse(r.items)}catch{}
@@ -30,9 +31,9 @@ function card(x,i){
  ${active||uncertain?`<div class="purchase-links">${active?`<button class="pill ghost" onclick="markAssistedUncertain(${i})">Checkout uncertain</button>`:''}<button class="pill ghost" onclick="releaseAssisted(${i})">Release handoff — no order</button></div>`:''}</article>`;
 }
 function render(){const count=queue.filter(x=>x.status==='payment_verified');$('#purchase-ready').textContent=count.filter(x=>!x.blocked&&(!x.desk_state||x.desk_state==='released')).length;$('#purchase-review').textContent=count.filter(x=>x.blocked||['in_review','uncertain'].includes(x.desk_state)).length;$('#purchase-done').textContent=queue.filter(x=>x.desk_state==='completed').length;$('#purchase-queue').innerHTML=queue.map(card).join('')||'<p>No verified test payments yet. Use the verification queue to issue a test quote, accept it in the customer app, then verify the test payment.</p>'}
-window.loadProcurement=async()=>{try{let r=await api('procurement');if(!secret)return;queue=r.orders;render();}catch(e){$('#purchase-desk-status').textContent=e.message}};
-window.clearProcurement=()=>{queue=[];render();$('#purchase-desk-status').textContent=''};
-async function action(path,i,extra={}){if(busy||!queue[i])return;busy=true;let x=queue[i],el=$('#purchase-desk-status'),controls=[...$('#purchase-queue').querySelectorAll('button')];controls.forEach(x=>x.disabled=true);try{await api('procurement/'+path,{id:x.id,version:x.version,...extra});if(secret){await refresh();el.textContent=path==='complete'?'Saved simulated purchase. Atlas did not place an Amazon order.':'Handoff updated.'}}catch(e){if(secret){el.textContent=e.message;await window.loadProcurement()}}finally{controls.forEach(x=>x.disabled=false);busy=false}}
+window.loadProcurement=async()=>{const c=session(),seq=++loadSeq;try{let r=await api('procurement');if(!current(c)||seq!==loadSeq)return;queue=r.orders;render();}catch(e){if(current(c)&&seq===loadSeq)$('#purchase-desk-status').textContent=e.message}};
+window.clearProcurement=()=>{epoch++;loadSeq++;busy=false;queue=[];render();$('#purchase-desk-status').textContent=''};
+async function action(path,i,extra={}){if(busy||!queue[i])return;busy=true;const c=session();let x=queue[i],el=$('#purchase-desk-status'),controls=[...$('#purchase-queue').querySelectorAll('button')];controls.forEach(x=>x.disabled=true);try{await api('procurement/'+path,{id:x.id,version:x.version,...extra});if(current(c)){await refresh();if(current(c))el.textContent=path==='complete'?'Saved simulated purchase. Atlas did not place an Amazon order.':'Handoff updated.'}}catch(e){if(current(c)){el.textContent=e.message;await window.loadProcurement()}}finally{if(current(c)){controls.forEach(x=>x.disabled=false);busy=false}}}
 window.beginAssisted=i=>{if(confirm('Start a TEST handoff? This does not place an Amazon order. Review your Amazon cart before preparing items.'))action('begin',i,{confirmed:true})};
 window.markAssistedUncertain=i=>{if(confirm('Lock this handoff until Amazon order history has been reconciled?'))action('uncertain',i)};
 window.releaseAssisted=i=>{if(confirm('Have you checked Amazon order history and verified NO order was submitted? Clean or isolate any prepared cart items before trying again.'))action('release',i,{confirmed:true})};
