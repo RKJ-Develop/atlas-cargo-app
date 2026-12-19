@@ -1,8 +1,8 @@
 'use strict';
 const commerceSession=()=>{const token=secret,g=adminSessionGeneration;return ()=>!!token&&token===secret&&g===adminSessionGeneration};
 const commerceGuard=c=>{if(!c())throw Error('Session changed; saved job can be resumed after sign-in')};
-window.loadCommerce=async()=>{const c=commerceSession();let data=await api('commerce');if(!c())return;let p=data.policy,f=$('#purchase-policy');f.elements.enabled.checked=!!p.enabled;f.elements.order.value=p.order_cap_cents/100;f.elements.daily.value=p.daily_cap_cents/100;$('#source-budget').textContent=`$${(data.budget_cents/100).toFixed(2)} / $4.00 reserved this UTC month by Atlas. ${data.token_configured?'Server token configured.':'Enter your Apify token to start or resume a job.'}`;$('#auto-source').elements.key.required=!data.token_configured;await smartHistory(c);if(!c())return;$('#purchase-log').innerHTML=data.intents.map(x=>`<article>${esc(x.order_id)} · ${usd(x.simulated_cents)} · ${esc(x.created_at)} · Simulation only</article>`).join('')||'<p>No purchase simulations recorded.</p>';};
-window.clearCommerce=()=>{smartBusy=false;$('#auto-source').elements.key.readOnly=false;for(const b of [...$('#auto-source').querySelectorAll('button'),$('#smart-resume'),$('#smart-resolve')])b.disabled=false;$('#auto-source').reset();$('#purchase-policy').reset();$('#auto-status').textContent='';$('#auto-results').replaceChildren();$('#purchase-log').replaceChildren();$('#source-budget').textContent='';$('#smart-history').textContent='';resetProbe();};
+window.loadCommerce=async()=>{const c=commerceSession();let data=await api('commerce');if(!c())return;let p=data.policy,f=$('#purchase-policy');f.elements.enabled.checked=!!p.enabled;f.elements.order.value=p.order_cap_cents/100;f.elements.daily.value=p.daily_cap_cents/100;$('#source-budget').textContent=`$${(data.budget_cents/100).toFixed(2)} / $4.00 reserved for sourcing this UTC month by Atlas. ${Number.isFinite(data.verification_reserved_cents)?'Combined $'+((data.budget_cents+data.verification_reserved_cents)/100).toFixed(2)+' / $4.50. ':''}${data.token_configured?'Server token configured.':'Enter your Apify token to start or resume a job.'}`;$('#auto-source').elements.key.required=!data.token_configured;await smartHistory(c);if(!c())return;await loadVariety(c).catch(()=>{});if(!c())return;$('#purchase-log').innerHTML=data.intents.map(x=>`<article>${esc(x.order_id)} · ${usd(x.simulated_cents)} · ${esc(x.created_at)} · Simulation only</article>`).join('')||'<p>No purchase simulations recorded.</p>';};
+window.clearCommerce=()=>{smartBusy=false;$('#auto-source').elements.key.readOnly=false;for(const b of [...$('#auto-source').querySelectorAll('button'),$('#smart-resume'),$('#smart-resolve')])b.disabled=false;$('#auto-source').reset();$('#purchase-policy').reset();$('#auto-status').textContent='';$('#auto-results').replaceChildren();$('#purchase-log').replaceChildren();$('#source-budget').textContent='';$('#smart-history').textContent='';resetProbe();if($('#variety-status'))$('#variety-status').textContent='';if($('#variety-report'))$('#variety-report').replaceChildren();};
 let smartBusy=false;
 const activeStates=['starting','running','ready','busy','start_unknown'];
 async function smartHistory(c=commerceSession()){commerceGuard(c);let jobs=await api('smart/jobs');commerceGuard(c);$('#smart-history').textContent=jobs.length?jobs.slice(0,3).map(x=>`${x.kind}: ${x.state} · ${x.cursor}/${x.total} · ${x.run_id||'no run ID'}`).join(' | '):'No saved sourcing jobs.';return jobs}
@@ -45,3 +45,11 @@ $('#smart-probe').onclick=async()=>{
   }finally{if(c()){f.elements.key.readOnly=false;buttons.forEach(x=>x.disabled=false);smartBusy=false}}
 };
 
+
+async function loadVariety(c=commerceSession()){
+ const status=$('#variety-status'),report=$('#variety-report');if(!status||!report)return;commerceGuard(c);
+ const v=await api('smart/variety');commerceGuard(c);if(!Number.isFinite(v.featured))return;
+ status.textContent=`${v.featured} / ${v.target} featured · ${v.families} product types · ${v.ranked} with recent purchase signals · ${v.excluded_from_discovery} retained for search`;
+ const types=Object.entries(v.counts||{}).sort((a,b)=>b[1]-a[1]);report.innerHTML='<details><summary>Product family distribution</summary>'+types.map(([k,n])=>'<p>'+esc(k.replace('/',' · '))+' — '+esc(n)+'</p>').join('')+'</details>';
+}
+if($('#variety-check'))$('#variety-check').onclick=()=>loadVariety().catch(e=>{$('#variety-status').textContent=e.message});

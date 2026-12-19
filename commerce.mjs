@@ -9,7 +9,7 @@ const day=()=>stamp().slice(0,10);
 const month=()=>day().slice(0,7);
 const json=x=>Response.json(x,{headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 const clean=s=>typeof s==='string'?s.trim():'';
-export const visible="active=1 AND (direct_verified_at IS NOT NULL OR country_observed_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-7 days'))";
+export const visible="active=1 AND (direct_verified_at IS NOT NULL OR country_observed_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-90 days'))";
 export function candidate(r){
  if(!r||!['amazon.com','www.amazon.com'].includes(r.domain)||r.currency!=='USD'||!/^[A-Z0-9]{10}$/.test(r.asin||''))return null;
  if(!/\bcolombia\b/i.test(clean(r.global_location))||/\b(?:united states|usa)\b/i.test(r.global_location))return null;
@@ -30,7 +30,15 @@ export async function photo(url){
  const reader=r.body.getReader(),chunks=[];let n=0;try{while(true){let {done,value}=await reader.read();if(done)break;n+=value.length;if(n>max)throw Error('Image too large');chunks.push(value)}}finally{await reader.cancel().catch(()=>{})}
  let bytes=new Uint8Array(n),off=0;for(let a of chunks){bytes.set(a,off);off+=a.length}let sig=mime==='image/jpeg'?bytes[0]===255&&bytes[1]===216&&bytes[2]===255:mime==='image/png'?bytes[0]===137&&bytes[1]===80&&bytes[2]===78&&bytes[3]===71:String.fromCharCode(...bytes.slice(0,4))==='RIFF'&&String.fromCharCode(...bytes.slice(8,12))==='WEBP';if(n<20||!sig)throw Error('Invalid image');return {mime,bytes:bytes.buffer};
 }
-export async function reserve(db){const m=month();await db.prepare('INSERT OR IGNORE INTO market_source_budget(month,reserved_cents) VALUES(?,0)').bind(m).run();let x=await db.prepare('UPDATE market_source_budget SET reserved_cents=reserved_cents+10 WHERE month=? AND reserved_cents<=390').bind(m).run();if(x.meta.changes!==1)no(429,'Atlas monthly $4 reservation limit reached');}
+// One database guard shared with AutoVerify; provider billing and external runs
+// remain independent. Leave $0.50 of a $5 free allowance outside Atlas.
+export async function reserveSource(db,cents){
+ const m=month();if(!Number.isSafeInteger(cents)||cents<1||cents>400)no(400,'Invalid reservation');
+ await db.prepare('INSERT OR IGNORE INTO market_source_budget(month,reserved_cents) VALUES(?,0)').bind(m).run();
+ const x=await db.prepare(`UPDATE market_source_budget SET reserved_cents=reserved_cents+? WHERE month=? AND reserved_cents<=? AND reserved_cents+?+COALESCE((SELECT SUM(reserved_cents) FROM market_autoverify_jobs WHERE month=?),0)<=450`).bind(cents,m,400-cents,cents,m).run();
+ if(x.meta.changes!==1)no(429,'Atlas sourcing $4 or combined $4.50 monthly reservation limit reached');
+}
+export async function reserve(db){return reserveSource(db,10)}
 export async function search(db,key,term){await reserve(db);let r;try{r=await fetch('https://api.apify.com/v2/acts/amazon-scraper~amazon-search-scraper/run-sync-get-dataset-items?maxTotalChargeUsd=0.10&timeout=120&maxItems=10',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({searchUris:['/s?k='+encodeURIComponent(term)],domain:'amazon.com',deliveryCountryCode:'CO',device:'desktop',maxResultsPerQuery:10}),redirect:'manual'})}catch{no(502,'Apify connection failed; check provider usage before retrying')}if(!r.ok)no(502,'Apify HTTP '+r.status+'; check provider usage before retrying');let rows=await r.json();if(!Array.isArray(rows))no(502,'Unexpected provider response');return rows.slice(0,10)}
 export async function autoSource(db,env,b){
  if(b.free_only!==true||b.authorized!==true)no(400,'Confirm free account and commercial photo/data and cargo permissions');
@@ -51,8 +59,8 @@ export function checkPurchase(r,hub,policy,b){
  if(b.supplier_cents>max||b.supplier_cents>policy.order_cap_cents)no(409,'Supplier total exceeds approved cost or order cap');return b.supplier_cents;
 }
 export async function commerceRoute(p,m,req,env,body){let db=env.MARKET_DB;
- if(p==='/api/admin/commerce'&&m==='GET'){let policy=await db.prepare('SELECT * FROM market_purchase_policy WHERE id=1').first(),budget=await db.prepare('SELECT reserved_cents FROM market_source_budget WHERE month=?').bind(month()).first(),{results}=await db.prepare('SELECT * FROM market_purchase_intents ORDER BY created_at DESC LIMIT 100').all();return json({policy,budget_cents:budget?.reserved_cents||0,intents:results,token_configured:!!env.ATLAS_APIFY_TOKEN,live_purchase:false})}
- if(p==='/api/admin/commerce/source'&&m==='POST')no(409,'Use Atlas Top 100 discovery in Operations; legacy automatic sourcing is disabled.');
+ if(p==='/api/admin/commerce'&&m==='GET'){let policy=await db.prepare('SELECT * FROM market_purchase_policy WHERE id=1').first(),budget=await db.prepare('SELECT reserved_cents FROM market_source_budget WHERE month=?').bind(month()).first(),verification=await db.prepare('SELECT COALESCE(SUM(reserved_cents),0) n FROM market_autoverify_jobs WHERE month=?').bind(month()).first(),{results}=await db.prepare('SELECT * FROM market_purchase_intents ORDER BY created_at DESC LIMIT 100').all();return json({policy,budget_cents:budget?.reserved_cents||0,verification_reserved_cents:verification.n,combined_limit_cents:450,intents:results,token_configured:!!env.ATLAS_APIFY_TOKEN,live_purchase:false})}
+ if(p==='/api/admin/commerce/source'&&m==='POST')no(409,'Use Atlas diverse discovery in Operations; legacy automatic sourcing is disabled.');
  if(p==='/api/admin/commerce/policy'&&m==='POST'){let b=await body(req);if(typeof b.enabled!=='boolean'||!money(b.order_cap_cents)||!money(b.daily_cap_cents)||b.order_cap_cents<1||b.daily_cap_cents<b.order_cap_cents||b.daily_cap_cents>1000000)no(400,'Invalid test limits');await db.prepare('UPDATE market_purchase_policy SET enabled=?,order_cap_cents=?,daily_cap_cents=? WHERE id=1').bind(+b.enabled,b.order_cap_cents,b.daily_cap_cents).run();return json({ok:true,live_purchase:false})}
  if(p==='/api/admin/commerce/simulate'&&m==='POST'){let b=await body(req),r=await db.prepare('SELECT * FROM market_orders WHERE id=?').bind(clean(b.id)).first(),hub=await db.prepare('SELECT * FROM market_hub WHERE id=1').first(),policy=await db.prepare('SELECT * FROM market_purchase_policy WHERE id=1').first(),total=checkPurchase(r,hub,policy,b),at=stamp();let q=await db.prepare("INSERT INTO market_purchase_intents(order_id,order_version,simulated_cents,created_at,mode) SELECT ?,?,?,?,'simulation' WHERE EXISTS(SELECT 1 FROM market_orders WHERE id=? AND version=? AND status='payment_verified') AND EXISTS(SELECT 1 FROM market_purchase_policy WHERE id=1 AND enabled=1 AND order_cap_cents>=? AND daily_cap_cents>=?+COALESCE((SELECT SUM(simulated_cents) FROM market_purchase_intents WHERE substr(created_at,1,10)=?),0)) ON CONFLICT(order_id) DO NOTHING").bind(r.id,r.version,total,at,r.id,r.version,total,total,day()).run();if(q.meta.changes!==1)no(409,'Duplicate simulation, changed order or daily test limit');return json({ok:true,mode:'simulation',order_id:r.id,supplier_cents:total,placed:false})}
  return null;

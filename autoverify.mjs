@@ -64,7 +64,7 @@ export async function startAuto(env,order){
  if(cached.some(x=>x.state==='blocked')||!missing.length)return saveNoRun(db,order,requested,cached,'done',null);
  let at=now(),m=month();
  let claim=await db.prepare(`INSERT OR IGNORE INTO market_autoverify_jobs(order_id,state,targets,observations,reserved_cents,month,created_at,updated_at)
- SELECT ?,'starting',?,?,?, ?,?,? WHERE EXISTS (SELECT 1 FROM market_autoverify_settings WHERE id=1 AND enabled=1 AND budget_cents >= ? + (SELECT COALESCE(SUM(reserved_cents),0) FROM market_autoverify_jobs WHERE month=?))`).bind(order.id,JSON.stringify(requested),JSON.stringify(cached),CAP,m,at,at,CAP,m).run();
+ SELECT ?,'starting',?,?,?, ?,?,? WHERE EXISTS (SELECT 1 FROM market_autoverify_settings WHERE id=1 AND enabled=1 AND budget_cents >= ? + (SELECT COALESCE(SUM(reserved_cents),0) FROM market_autoverify_jobs WHERE month=?)) AND ?+COALESCE((SELECT SUM(reserved_cents) FROM market_autoverify_jobs WHERE month=?),0)+COALESCE((SELECT reserved_cents FROM market_source_budget WHERE month=?),0)<=450`).bind(order.id,JSON.stringify(requested),JSON.stringify(cached),CAP,m,at,at,CAP,m,CAP,m,m).run();
  if(claim.meta.changes!==1){old=await job(db,order.id);return old||saveNoRun(db,order,requested,cached,'exception','budget_limit')}
  try{
   const data=(await provider(env,`actors/${ACTOR}/runs?waitForFinish=0&timeout=90&maxTotalChargeUsd=0.03`,{urls:missing.map(a=>'https://www.amazon.com/dp/'+a),deliveryCountryCode:'CO'})).data;

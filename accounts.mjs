@@ -1,3 +1,4 @@
+import {securityEvent} from './security.mjs';
 // Account keys are random 256-bit secrets, not user-selected passwords.
 // Only hashes are retained. No payment or supplier calls are made in this module.
 const enc=new TextEncoder(), clock=()=>new Date().toISOString();
@@ -34,6 +35,23 @@ async function startSession(db,who,req,extra={}){
  const statements=[db.prepare('DELETE FROM atlas_sessions WHERE expires_at<=? OR token_hash=?').bind(Date.now(),await hash(prev)),db.prepare('INSERT INTO atlas_sessions(token_hash,customer_id,expires_at) VALUES(?,?,?)').bind(await hash(raw),who.id,Date.now()+age*1000)];
  await db.batch(statements);return json({id:who.id,email:who.email,...extra},200,cookie(raw,age));
 }
+// Rotation and recovery are atomic. The conditional guard makes a used recovery
+// code non-replayable and stops concurrent requests revoking a newly issued session.
+async function rotateAccount(db,who,req,old,recoveryMode){
+ const key=random(),recovery=random(),session=random(),age=60*60*24*14;
+ const newHash=await hash(key),recoveryHash=await hash(recovery);
+ const condition=recoveryMode?'EXISTS(SELECT 1 FROM atlas_customer_recovery WHERE customer_id=? AND recovery_hash=?)':'id=? AND access_hash=?';
+ const args=[who.id,old],guard='EXISTS(SELECT 1 FROM atlas_customers WHERE id=? AND access_hash=?)',g=[who.id,newHash];
+ const stm=[
+  db.prepare(`UPDATE atlas_customers SET access_hash=? WHERE id=? AND ${condition}`).bind(newHash,who.id,...args),
+  db.prepare(`DELETE FROM atlas_sessions WHERE customer_id=? AND ${guard}`).bind(who.id,...g),
+  db.prepare(`INSERT INTO atlas_customer_recovery(customer_id,recovery_hash,updated_at) SELECT ?,?,? WHERE ${guard} ON CONFLICT(customer_id) DO UPDATE SET recovery_hash=excluded.recovery_hash,updated_at=excluded.updated_at`).bind(who.id,recoveryHash,clock(),...g),
+  db.prepare(`INSERT INTO atlas_sessions(token_hash,customer_id,expires_at) SELECT ?,?,? WHERE ${guard}`).bind(await hash(session),who.id,Date.now()+age*1000,...g),
+  db.prepare(`INSERT INTO atlas_security_events(id,actor_id,actor_role,action,outcome,occurred_at) SELECT ?,?,'customer',?,'success',? WHERE ${guard}`).bind(crypto.randomUUID(),who.id,recoveryMode?'customer.recover':'customer.key.rotate',clock(),...g)
+ ];
+ const r=await db.batch(stm);if(r[0].meta.changes!==1)error(409,'Credential changed or recovery already used');
+ return json({id:who.id,email:who.email,access_key:key,recovery_key:recovery},200,cookie(session,age));
+}
 async function memberInfo(db,who){
  const month=memberMonth(),offer=await db.prepare('SELECT * FROM atlas_bulk_offers WHERE month=? AND enabled=1').bind(month).first();
  let code=null;
@@ -57,6 +75,14 @@ export async function customerRoute(p,m,req,env,body){
   if(r.meta.changes!==1)error(409,'Account cannot be created. Sign in if registered.');
   return startSession(db,{id,email:addr},req,{access_key:key});
  }
+ if(p==='/api/customer/recover'&&m==='POST'){
+  const b=await body(req),addr=email(b.email),key=text(b.recovery_key,64);
+  await limit(db,'recovery-ip:'+(req.headers.get('cf-connecting-ip')||'unknown'),15);await limit(db,'recovery-email:'+addr,8);
+  const who=await db.prepare('SELECT c.id,c.email,r.recovery_hash FROM atlas_customers c JOIN atlas_customer_recovery r ON r.customer_id=c.id WHERE c.email=?').bind(addr).first();
+  const old=await hash(key);
+  if(!who||!/^[a-f0-9]{64}$/.test(key)||who.recovery_hash!==old)error(401,'Invalid email or recovery key');
+  return rotateAccount(db,who,req,old,true);
+ }
  if(p==='/api/customer/login'&&m==='POST'){
   const b=await body(req),addr=email(b.email);await limit(db,'login-ip:'+(req.headers.get('cf-connecting-ip')||'unknown'),30);await limit(db,'login-email:'+addr,10);
   const k=text(b.key,64);let who=await db.prepare('SELECT * FROM atlas_customers WHERE email=?').bind(addr).first();
@@ -66,6 +92,29 @@ export async function customerRoute(p,m,req,env,body){
  const who=await customerSession(req,db);
  if(p==='/api/customer/logout'&&m==='POST'){const raw=tokenFrom(req);if(raw)await db.prepare('DELETE FROM atlas_sessions WHERE token_hash=?').bind(await hash(raw)).run();return json({ok:true},200,cookie('',0))}
  if(!who)error(401,'Sign in required');
+ if(p==='/api/customer/security'&&m==='GET'){
+  const r=await db.prepare('SELECT updated_at FROM atlas_customer_recovery WHERE customer_id=?').bind(who.id).first();
+  const n=await db.prepare('SELECT COUNT(*) n FROM atlas_sessions WHERE customer_id=? AND expires_at>?').bind(who.id,Date.now()).first();
+  return json({recovery_configured:!!r,active_sessions:n.n});
+ }
+ if(p==='/api/customer/security'&&m==='POST'){
+  const b=await body(req),key=text(b.key,64);
+  await limit(db,'security:'+who.id,8);
+  if(!/^[a-f0-9]{64}$/.test(key)||await hash(key)!==who.access_hash)error(401,'Current private access key is incorrect');
+  if(b.action==='rotate')return rotateAccount(db,who,req,who.access_hash,false);
+  if(b.action==='recovery'){
+   const recovery=random();
+   const r=await db.batch([db.prepare(`INSERT INTO atlas_customer_recovery(customer_id,recovery_hash,updated_at) SELECT id,?,? FROM atlas_customers WHERE id=? AND access_hash=? ON CONFLICT(customer_id) DO UPDATE SET recovery_hash=excluded.recovery_hash,updated_at=excluded.updated_at`).bind(await hash(recovery),clock(),who.id,who.access_hash),db.prepare(`INSERT INTO atlas_security_events(id,actor_id,actor_role,action,outcome,occurred_at) SELECT ?,?,'customer','customer.recovery.create','success',? WHERE EXISTS(SELECT 1 FROM atlas_customers WHERE id=? AND access_hash=?)`).bind(crypto.randomUUID(),who.id,clock(),who.id,who.access_hash)]);
+   if(r[0].meta.changes!==1)error(409,'Account key changed; sign in again');
+   return json({recovery_key:recovery});
+  }
+  if(b.action==='signout_others'){
+   const current=await hash(tokenFrom(req));
+   await db.prepare('DELETE FROM atlas_sessions WHERE customer_id=? AND token_hash<>?').bind(who.id,current).run();
+   await securityEvent(db,{id:who.id,role:'customer'},'customer.sessions.revoke','success');return json({ok:true});
+  }
+  error(400,'Invalid security action')
+ }
  if(p==='/api/customer/me'&&m==='GET')return json(await profile(db,who));
  if(p==='/api/customer/addresses'&&m==='POST'){
   const b=await body(req);

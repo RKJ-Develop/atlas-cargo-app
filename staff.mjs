@@ -1,3 +1,4 @@
+import {authLimit,securityEvent} from './security.mjs';
 import {logisticsRoute} from './logistics.mjs';
 const enc=new TextEncoder(),now=()=>new Date().toISOString();
 const fail=(status,message)=>{throw Object.assign(Error(message),{status})};
@@ -27,15 +28,16 @@ export async function staffRoute(p,m,req,env,body){
  sameOrigin(req);const db=env.MARKET_DB,route=p.slice(11);
  if(route==='login'&&m==='POST'){
   const b=await body(req),e=email(b.email),key=field(b.key,100);
+  await authLimit(db,'staff-ip:'+(req.headers.get('cf-connecting-ip')||'unknown'),30);await authLimit(db,'staff-email:'+e,12);
   const who=await one(db,'SELECT * FROM atlas_staff WHERE email=? AND active=1',e);
-  const digest=await hash(key);if(!who||!/^[a-f0-9]{64}$/.test(key)||digest!==who.key_hash)fail(401,'Invalid employee email or access key');
+  const digest=await hash(key);if(!who||!/^[a-f0-9]{64}$/.test(key)||digest!==who.key_hash){await securityEvent(db,{id:who?.id||'unknown',role:'staff'},'staff.login','denied');fail(401,'Invalid employee email or access key')}
   const token=random(),expires=Date.now()+age*1000;
-  await db.batch([db.prepare('DELETE FROM atlas_staff_sessions WHERE expires_at<=?').bind(Date.now()),db.prepare('INSERT INTO atlas_staff_sessions(token_hash,staff_id,key_version,expires_at) VALUES(?,?,?,?)').bind(await hash(token),who.id,who.key_version,expires)]);
-  return json(pub(who),200,cookie(token,age))
+  await db.batch([db.prepare('DELETE FROM atlas_staff_sessions WHERE expires_at<=? OR token_hash=?').bind(Date.now(),await hash(raw(req))),db.prepare('INSERT INTO atlas_staff_sessions(token_hash,staff_id,key_version,expires_at) VALUES(?,?,?,?)').bind(await hash(token),who.id,who.key_version,expires)]);
+  await securityEvent(db,who,'staff.login','success');return json(pub(who),200,cookie(token,age))
  }
  if(route==='logout'&&m==='POST'){
-  const token=raw(req);if(/^[a-f0-9]{64}$/.test(token))await db.prepare('DELETE FROM atlas_staff_sessions WHERE token_hash=?').bind(await hash(token)).run();
-  return json({ok:true},200,cookie('',0))
+  const who=await staffSession(req,db);const token=raw(req);if(/^[a-f0-9]{64}$/.test(token))await db.prepare('DELETE FROM atlas_staff_sessions WHERE token_hash=?').bind(await hash(token)).run();
+  if(who)await securityEvent(db,who,'staff.logout','success');return json({ok:true},200,cookie('',0))
  }
  const who=await staffSession(req,db);if(!who)fail(401,'Staff sign-in required');
  if(route==='me'&&m==='GET')return json(pub(who));
