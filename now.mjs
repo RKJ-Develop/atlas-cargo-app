@@ -43,7 +43,11 @@ export async function nowRoute(p,m,req,env,body,actor=null){
  if(pub&&key==='catalog'&&m==='GET')return json(await catalog(db,await customerSession(req,db)));
  if(pub){
   const who=await customerSession(req,db);if(!who)fail(401,'Sign in to reserve local products');await sweep(db);
-  if(key==='orders'&&m==='GET'){const rows=await all(db,"SELECT * FROM atlas_now_orders WHERE customer_id=? AND state<>'building' ORDER BY created_at DESC LIMIT 50",who.id);return json(await Promise.all(rows.map(r=>safeOrder(db,r))))}
+  if(key==='orders'&&m==='GET'){
+   const ref=new URL(req.url).searchParams.get('ref');
+   if(ref){if(!/^NOW-[a-f0-9-]{36}$/.test(ref))fail(404,'Reservation not found');const row=await one(db,"SELECT * FROM atlas_now_orders WHERE id=? AND customer_id=? AND state<>'building'",ref,who.id);if(!row)fail(404,'Reservation not found');return json([await safeOrder(db,row)])}
+   const rows=await all(db,"SELECT * FROM atlas_now_orders WHERE customer_id=? AND state<>'building' ORDER BY created_at DESC LIMIT 50",who.id);return json(await Promise.all(rows.map(r=>safeOrder(db,r))))
+  }
   if(key==='reserve'&&m==='POST'){
    const b=await body(req),requestKey=text(b.request_key,64);
    if(!/^[a-f0-9-]{36}$/i.test(requestKey))fail(400,'Invalid reservation key');

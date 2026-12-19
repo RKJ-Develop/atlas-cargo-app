@@ -92,8 +92,28 @@ export async function customerRoute(p,m,req,env,body){
   if(!b.active)await db.prepare("UPDATE atlas_freight_requests SET priority=0 WHERE customer_id=? AND status IN ('requested','waitlisted')").bind(who.id).run();return json(await profile(db,await db.prepare('SELECT * FROM atlas_customers WHERE id=?').bind(who.id).first()));
  }
  if(p==='/api/customer/freight'&&m==='POST'){
-  const b=await body(req),details=text(b.details,900);
-  let r=await db.prepare("INSERT INTO atlas_freight_requests(id,customer_id,details,priority,created_at) SELECT ?,?,?,?,? WHERE (SELECT COUNT(*) FROM atlas_freight_requests WHERE customer_id=? AND status IN ('requested','reviewed','waitlisted'))<5").bind('FR-'+crypto.randomUUID(),who.id,details,who.membership_active===1?1:0,clock(),who.id).run();if(!r.meta.changes)error(409,'Maximum five open freight requests');return json(await profile(db,who));
+  const b=await body(req),structured=b.cargo!==undefined;
+  let details,ref;
+  if(structured){
+   const x=b.cargo;
+   if(!x||typeof x!=='object'||!['freight','special'].includes(x.service)||!['purchased','assistance','undecided'].includes(x.purchase_status)||!(/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(b.request_key||'')))error(400,'Invalid freight request');
+   const type=text(x.type,140),origin=text(x.origin,120),dimensions=text(x.dimensions||'',100,false),weight=text(x.weight||'',60,false),date=text(x.date||'',10,false),notes=text(x.notes,350);
+   if(date&&(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date+'T00:00:00Z'))||new Date(date+'T00:00:00Z').toISOString().slice(0,10)!==date))error(400,'Invalid desired date');
+   details=text(['Service / Servicio: '+(x.service==='special'?'Special cargo / Carga especial':'Freight / Transporte'),'Type / Tipo: '+type,'Purchase / Compra: '+({purchased:'Purchased / Comprado',assistance:'Assistance / Asistencia',undecided:'Undecided / Por definir'})[x.purchase_status],'Origin / Origen: '+origin,weight?'Weight / Peso: '+weight:'',dimensions?'Dimensions / Medidas: '+dimensions:'',date?'Desired date / Fecha deseada: '+date:'','Details / Detalles: '+notes].filter(Boolean).join('\n'),900);
+   ref='FR-'+b.request_key;
+  }else{details=text(b.details,900);ref='FR-'+crypto.randomUUID()}
+  const prior=await db.prepare('SELECT customer_id,details FROM atlas_freight_requests WHERE id=?').bind(ref).first();
+  if(prior&&(prior.customer_id!==who.id||prior.details!==details))error(409,'Request reference already used; review your requests');
+  if(!prior){
+   const r=await db.prepare("INSERT OR IGNORE INTO atlas_freight_requests(id,customer_id,details,priority,created_at) SELECT ?,?,?,?,? WHERE (SELECT COUNT(*) FROM atlas_freight_requests WHERE customer_id=? AND status IN ('requested','reviewed','waitlisted'))<5").bind(ref,who.id,details,who.membership_active===1?1:0,clock(),who.id).run();
+   if(!r.meta.changes){const found=await db.prepare('SELECT customer_id,details FROM atlas_freight_requests WHERE id=?').bind(ref).first();if(!found||found.customer_id!==who.id||found.details!==details)error(409,'Maximum five open freight requests or reference changed')}
+  }
+  return json({...await profile(db,who),created_ref:ref});
+ }
+ if(p==='/api/customer/freight-detail'&&m==='GET'){
+  const ref=new URL(req.url).searchParams.get('ref')||'';
+  const row=await db.prepare('SELECT id,details,priority,status,created_at FROM atlas_freight_requests WHERE id=? AND customer_id=?').bind(ref,who.id).first();
+  if(!row)error(404,'Request not found');return json(row)
  }
  error(404,'Not found');
 }

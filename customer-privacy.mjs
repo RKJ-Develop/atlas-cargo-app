@@ -7,7 +7,20 @@ export function publicName(value,fallback='Atlas Market item'){
  const v=text(value,300);
  if(!v)return fallback;
  if(/https?:\/\/|www\.|\b(?:sold by|ships from|vendido por|enviado por|available on|disponible en|amazon\.com|amazon(?:'s|’s) choice|amazon exclusive|asin|apify)\b/i.test(v))return fallback;
- return v;
+ return v.replace(/,\s*(?:christmas stocking stuffers|stocking stuffers|gift ideas? for|perfect gifts? for)\b.*$/i,'').replace(/\s+/g,' ').replace(/,(?=\S)/g,', ').trim()||fallback;
+}
+// Only exact, observed product titles receive an automatic bilingual rewrite.
+// Unmatched titles retain their identity and are flagged for owner review.
+const reviewedTitles=new Map([
+ ['damaged screw extractor set',['Juego extractor de tornillos dañados','Damaged screw extractor set']],
+ ['zulay kitchen stainless steel 8 piece cooking utensil set',['Juego de 8 utensilios de cocina Zulay Kitchen de acero inoxidable','Zulay Kitchen stainless-steel cooking utensil set, 8 pieces']],
+ ['kitchenaid classic multifunction can opener and bottle opener easy to use, razor sharp stainless steel cutting wheel, soft ergonomic handles, black',['Abrelatas y abrebotellas KitchenAid Classic, negro','KitchenAid Classic can and bottle opener, black']]
+]);
+export function catalogCopy(row){
+ const en=publicName(row.name_en),es=publicName(row.name_es,'Artículo Atlas Market');
+ const same=es.toLowerCase()===en.toLowerCase();
+ const reviewed=same&&reviewedTitles.get(en.toLowerCase());
+ return {names:reviewed||[es,en],needs_translation:same&&!reviewed}
 }
 const clean=(v,n)=>{const x=text(v,n);return x&&!sourceText.test(x)?x:''};
 const list=(v,n,fn)=>Array.isArray(v)?v.slice(0,n).map(fn).filter(Boolean):[];

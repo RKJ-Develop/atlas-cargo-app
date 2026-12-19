@@ -1,4 +1,4 @@
-[
+export default [
   {
     "name_en": "JBL Go 4 portable speaker",
     "name_es": "Altavoz portátil JBL Go 4",
@@ -899,4 +899,4 @@
     "cost_cents": null,
     "image": ""
   }
-]
+];

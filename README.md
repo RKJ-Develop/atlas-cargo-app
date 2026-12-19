@@ -1,42 +1,12 @@
-# ATLAS Cargo Logistic — alpha foundation
+# Atlas Cargo Logistic — Alpha 0.33
+Atlas 360: bilingual San Andrés customer PWA, Atlas Market (available by request), Atlas NOW (local stock), Atlas Freight (shipping and special cargo), Operations Center, warehouse and courier workspaces.
 
-Private development project for the Miami–San Andrés commerce and maritime cargo platform. Preserve the supplied logo and navy/gold/white palette. The current static prototype is the aesthetic reference, not a production storefront.
+## Private alpha, not a live payment release
+The Cloudflare Worker and D1 database support authenticated private-alpha accounts, real stored test requests, freight and NOW holds, quotes, simulated payment records, assisted purchasing, warehouse/courier custody records, communication and financial operations. **Do not send real payments or represent a test status as a real purchase/delivery.** Actual payment and production authorization remain launch gates.
 
-## Run locally
+The customer storefront contains no admin UI scripts. Procurement workflows and seed dataset are internal authenticated APIs; public GitHub source/history is a separate access boundary and must be made private by the repository owner before public launch. Preserve actual brand/specification and required disclosures/attribution.
 
-```sh
-python3 -m http.server 8080 --bind 127.0.0.1 --directory web
-```
-Open http://localhost:8080/. The manifest and service worker provide the initial PWA foundation. Installation and Android packaging still require platform testing. No live payments, account authentication, order submission or backend integration are present. Demo product names, categories, prices and tracking are placeholders; no official product lines or rates have been approved. Do not send payment or customer information to this prototype.
+## Deployment
+Use the incremental versioned release ZIP and its `deploy-atlas.sh` from a clean local checkout. The script checks baseline file hashes, runs local simulated tests, installs the changed files, retires obsolete static assets, deploys the existing Worker and pushes the commit. Do not deploy from an arbitrary earlier version or send credentials to the app source. See the release notes bundled with each update. No new schema migration for 0.33.
 
-## GitHub
-
-Create a new private repository named `atlas-cargo-app` in the intended Atlas account or organization at https://github.com/new (do not initialize it with a README). From this folder:
-
-```sh
-git init -b main
-git add .
-git commit -m "Initialize Atlas Cargo alpha foundation"
-git remote add origin https://github.com/OWNER/atlas-cargo-app.git
-git push -u origin main
-```
-Replace OWNER with the actual account/organization. Authenticate as the account authorized for that repository. Keep this project separate from all other apps. Do not commit credentials.
-
-## Development roadmap
-
-- Shared Android/PWA implementation and bilingual Spanish/English UI.
-- Placeholder catalog, custom procurement, existing cargo shipments and consolidation calendar.
-- Backend-backed customer accounts, quotes, verified Zelle receipts, procurement and staff permissions.
-- Shipment tracking, FAQ, messaging and grounded smart assistant.
-- Private alpha, controlled beta, then authorized public launch.
-
-Marketplace: non-grocery merchandise under USD 200 before fees (working interpretation), minimum two-week lead time. Final product categories, prices, surcharges, payment recipient, delivery commitments and import policies require business confirmation. Existing official logo file: `web/assets/atlas-original.webp` (unaltered upload).
-
-## Layout
-
-- `web/index.html` — interactive bilingual design prototype
-- `web/manifest.webmanifest` — initial PWA manifest
-- `web/sw.js` — static offline shell service worker
-- `web/assets/` — supplied logo and resized/padded app icons
-
-The Android project and production backend are not yet initialized.
+Use the customer app at https://app.atlascargo.vip/ and the Operations Center at https://app.atlascargo.vip/market-admin.html. The management and customer origins have not yet been separated; actual administrator and staff authorization remains on the server. Native release, account recovery, role-hardening, real payments and fulfillment reconciliation are planned stages after Alpha 0.33.

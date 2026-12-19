@@ -249,3 +249,10 @@
 .notice-device{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px;background:var(--cx-bg);border:1px solid var(--cx-border);border-radius:14px;color:var(--cx-text)}
 .notice-device p{margin:4px 0 0;line-height:1.4}.notice-device .pill{min-height:44px;flex:none}
 @media(max-width:480px){.notice-device{align-items:start;flex-wrap:wrap}.notice-device .pill{width:100%}}
+
+/* 0.33: long product names, exact-order references and freight detail legibility. */
+.atlas-product-title{font-size:clamp(28px,4vw,46px)!important;line-height:1.12!important;overflow-wrap:anywhere}
+.atlas-prewrap{white-space:pre-wrap;overflow-wrap:anywhere}
+.main{padding-bottom:calc(125px + env(safe-area-inset-bottom))}
+.detailcopy details{margin-block:12px}.detailcopy details summary{cursor:pointer;font-weight:650}
+@media(max-width:760px){.atlas-product-title{font-size:clamp(24px,6vw,34px)!important}.main{padding-bottom:calc(115px + env(safe-area-inset-bottom))}}
